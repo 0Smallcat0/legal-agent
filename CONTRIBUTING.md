@@ -55,6 +55,7 @@ python -m legal_agent.evaluation.blindspots                        # structural 
 python -m legal_agent.evaluation.qualifier_audit                   # Tier-3 name-qualifier gate, standing check
 python -m legal_agent.evaluation.paragraph_bounds_audit            # 款 upper-bound upgrade path, not a judging criterion
 python -m legal_agent.evaluation.real_recall                       # retrieval recall, 168 stored sessions
+python -m legal_agent.evaluation.component_ablation              # decay check: drop one retrieval component at a time, rerun real_recall
 python -m legal_agent.evaluation.honesty_probe                     # refuse / false-refuse, 35 cases
 python -m legal_agent.evaluation.judgment_relevance                # reference-judgment tier, 168 sessions
 python -m legal_agent.evaluation.judgment_coverage                 # same-kind judgments per dispute family

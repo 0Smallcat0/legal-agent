@@ -1,7 +1,7 @@
 """Evaluation harnesses — every published number in evals/RESULTS.md has one here.
 
 Deterministic, no model: mutation, blindspots, qualifier_audit,
-paragraph_bounds_audit, real_recall, honesty_probe, judgment_relevance,
+paragraph_bounds_audit, real_recall, component_ablation, honesty_probe, judgment_relevance,
 judgment_coverage, realworld, calibrate (stub answers).
 Call a real model: golden_set, ablation, mutation --semantic, realworld --answers.
 """

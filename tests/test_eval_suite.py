@@ -291,3 +291,40 @@ def test_real_sessions_file_only_expects_articles_that_exist(shipped_conn):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+# ── Component ablation (decay check) ─────────────────────────────────────────
+def test_component_ablation_switches_restore_and_report(tmp_path):
+    import json
+
+    from legal_agent import config
+    from legal_agent.evaluation.component_ablation import COMPONENTS, render, without
+    from legal_agent.evaluation.real_recall import run_real_recall
+    from legal_agent.retrieval import retriever
+
+    db = tmp_path / "a.db"
+    init_db(db)
+    conn = connect(db)
+    seed_source_hierarchy(conn)
+    load_noise_fixture(conn)
+    path = tmp_path / "cases.json"
+    path.write_text(json.dumps([{
+        "id": "n", "label": "噪音",
+        "query": "鄰居深夜喧嘩,製造噪音妨害安寧",
+        "expected_statutes": ["社會秩序維護法第72條"],
+    }], ensure_ascii=False), encoding="utf-8")
+
+    originals = (config.QUERY_EXPANSION, retriever._dense_fuse,
+                 retriever._promote_lexicon_phrases, retriever._drop_industry_regulation)
+    base = run_real_recall(path, conn=conn)
+    rows = []
+    for comp in COMPONENTS:
+        with without(comp):
+            rows.append((comp, run_real_recall(path, conn=conn)))
+    # every switch is undone afterwards
+    assert (config.QUERY_EXPANSION, retriever._dense_fuse,
+            retriever._promote_lexicon_phrases, retriever._drop_industry_regulation) == originals
+    text = render(base, rows)
+    for comp in COMPONENTS:
+        assert f"| {comp} |" in text
+    conn.close()
