@@ -742,49 +742,46 @@ the middle. **Same verdict as §7.1: it does not separate the two groups; not
 shipped.** The 11 and 5 are small (one case = 9–20 points) and any threshold read
 off this table is graded on its own training set.
 
-**Semantic 4th axis — the `mutation --semantic` set: partial (all 32 swaps, 1,042 of 3,758 controls).** The set is
+**Semantic 4th axis — the `mutation --semantic` set: complete (all 32 swaps, all 3,758 controls; finished 2026-11-28).** The set is
 3,790 questions: the 32 planted `_SUBJECT_SWAPS` errors and the 3,758 correct
-citations (one per article of the shipped corpus). The first run got about 1,000
-answers in before the free tier answered, in full:
+citations (one per article of the shipped corpus). The free tier stopped the run
+repeatedly with HTTP 429 and a long Retry-After, for example:
 
 ```
 HTTP/1.1 429 Too Many Requests      Retry-After: 53469
 {"type":"error","error":{"type":"FreeUsageLimitError","message":"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go"}}
 ```
 
-(2026-11-17 ≈ 17:15 Taiwan time; the retry window is about 14.9 hours.) That run
-had no checkpoint, so those answers were lost; the harness now checkpoints to
-`evals/jev_run1.partial.json`, asks the 32 swaps first and the controls in hash
-order (a stop part-way leaves a random sample of controls, not the first N
-articles), and treats a 429 with a long Retry-After as a stop, not a wait. The
-first run's figure was lost. The second run (2026-11-18, after the window) got
-1,074 answers in — all 32 swaps and **1,042 of the 3,758 controls, a random sample
-because they are asked in hash order** — before the free tier stopped it again
-(HTTP 429, Retry-After 84,875 s ≈ 23.6 h). Table over what was answered:
+The first run (2026-11-17) had no checkpoint and its answers were lost; the
+harness now checkpoints to `evals/jev_run1.partial.json`, asks the 32 swaps first
+and the controls in hash order, and treats a 429 with a long Retry-After as a stop,
+not a wait. Each later run resumed from the checkpoint (2026-11-18: 1,074 answers
+in; the checkpoint held 3,420 on the morning of 2026-11-28) and the run of
+2026-11-28 answered the last 370. Table over all 3,790 (`semantic-rerun-2026-11-28.log`, `evals/jev_run1.json`):
 
-| flag when p ≥ t | swaps caught /32 | correct citations flagged /1,042 |
+| flag when p ≥ t | swaps caught /32 | correct citations flagged /3,758 |
 |---|---|---|
-| 0.05 | 32 | 1,034 (99%) |
-| 0.1 | 30 | 548 (53%) |
-| 0.3 | 30 | 127 (12%) |
-| 0.5 | 30 | 38 (3.6%) |
-| 0.7 | 28 | 11 (1.1%) |
-| 0.8 | 26 | 2 (0.2%) |
+| 0.05 | 32 | 3,729 (99.2%) |
+| 0.1 | 30 | 2,030 (54.0%) |
+| 0.2 | 30 | 745 (19.8%) |
+| 0.3 | 30 | 409 (10.9%) |
+| 0.5 | 30 | 150 (4.0%) |
+| 0.7 | 28 | 31 (0.8%) |
+| 0.8 | 26 | 5 (0.1%) |
 | **0.9** | **24** | **0** |
 | 0.95 | 18 | 0 |
 | 0.99 | 0 | 0 |
 
 Against the local-model row (llama3.1 caught every swap and called 43% of the
-controls wrong): at p ≥ 0.5 Jev catches 30/32 and flags 3.6% of a random quarter of
-the controls; at p ≥ 0.9 it catches 24/32 with no false flag in 1,042. Unlike §7.2
-direction, the two groups do separate here. What the table does not show: the other
-2,716 controls were not asked, so the false-flag rate has a sampling error (0/1,042
-puts the upper 95% bound near 0.3%, but only if the sample is random, which hash
-order gives and was not tested); one threshold read off this table is graded on
-its own data; the 32 swaps are all one error type (a subject swapped), so 24/32 is
-"catches planted subject swaps", not "catches semantic errors". Not shipped; the
-remaining 2,716 questions resume with the same command after the limit resets. The
-billing guard did not trigger: the reply was a rate limit, `billing_source` was
+controls wrong): at p ≥ 0.5 Jev catches 30/32 and flags 4.0% of the controls; at
+p ≥ 0.9 it catches 24/32 with no false flag in 3,758 (0/3,758 puts the upper 95%
+bound near 0.08%). The partial table of 2026-11-18 (1,042 controls, a hash-order
+sample) gave 3.6% at 0.5 and 0 at 0.9; the full set gives 4.0% and 0, so the
+sample was representative. Unlike §7.2 direction, the two groups do separate here.
+What the table does not show: one threshold read off this table is graded on its
+own data; the 32 swaps are all one error type (a subject swapped), so 24/32 is
+"catches planted subject swaps", not "catches semantic errors". Not shipped. The
+billing guard did not trigger: every stop was a rate limit, `billing_source` was
 never anything but `free`. A smoke test of the table code on made-up
 probabilities (0.9 for every swap, 0.1 for every control) returned 32/32 caught
 and 0/3,758 flagged at t = 0.5, as it must.
