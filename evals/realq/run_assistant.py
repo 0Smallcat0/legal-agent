@@ -23,7 +23,13 @@ sys.path.insert(0, str(ROOT))
 import app  # noqa: E402
 from legal_agent import config  # noqa: E402
 from legal_agent.data.database import connect  # noqa: E402
-from legal_agent.dialogue.flow import SessionState, Stage, advance_to_plain, advance_to_stage3, handle_turn  # noqa: E402
+from legal_agent.dialogue.flow import (  # noqa: E402
+    SessionState,
+    Stage,
+    advance_to_plain,
+    advance_to_stage3,
+    handle_turn,
+)
 from legal_agent.dialogue.ollama_llm import ollama_llm  # noqa: E402
 from legal_agent.retrieval import retriever  # noqa: E402
 
