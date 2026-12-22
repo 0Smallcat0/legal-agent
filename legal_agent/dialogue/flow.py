@@ -89,6 +89,9 @@ class PipelineResult:
     # False when the model returned nothing. A blank answer must never be shown
     # under a confident tier — see stage3.MODEL_EMPTY_TEXT.
     model_output_ok: bool = True
+    # The answer the page opens with (dialogue/plain_answer.py); None when no
+    # model wrote one, and the page falls back to the three sections.
+    plain: object | None = None
 
 
 def _render_batch(batch: list[intake.IntakeField]) -> str:
@@ -380,3 +383,43 @@ def advance_to_stage3(state: SessionState, llm=None, as_of_date=None, conn=None)
         stage3=s3,
         assumptions_text=assumptions_block(state),
     )
+
+
+def case_text(state: SessionState) -> str:
+    """What the person said, in his words: the opening, then the answers he gave."""
+    from legal_agent.dialogue.intake import FIELD_LABELS
+
+    opening = (state.user_text or "").strip()
+    lines = [opening] if opening else []
+    for key, value in state.collected_facts.items():
+        value = str(value).strip()
+        if value and value not in opening and not wants_analysis(value):
+            lines.append(f"{FIELD_LABELS.get(key, key)}:{value}")
+    return "\n".join(lines)
+
+
+def advance_to_plain(state: SessionState, llm, as_of_date=None, conn=None) -> PipelineResult:
+    """Stage 3/4 as before (retrieval, tier, ladder), with the plain answer on top.
+
+    The three-section text is not generated here: its model call would cost the
+    visitor's GPU quota for something the plain answer already says.
+    """
+    from legal_agent.dialogue.plain_answer import answer_plain
+    from legal_agent.retrieval.judgments import related_judgments
+
+    placeholder = "**法律明文**\n(無)\n\n**實務見解**\n(無)\n\n**分析研判**\n(見上方回答)\n"
+    result = advance_to_stage3(state, llm=lambda _prompt: placeholder, as_of_date=as_of_date, conn=conn)
+    plain = answer_plain(case_text(state), result.stage3.retrieved, llm, conn)
+    if not (plain.sources and plain.ok):
+        return advance_to_stage3(state, llm=llm, as_of_date=as_of_date, conn=conn)
+    result.plain = plain
+    result.answer = plain.text
+    result.verifications = plain.verifications
+    result.flagged_count = sum(1 for v in plain.verifications if v.flagged)
+    cited = {(v.citation.statute_id, v.citation.article_no) for v in plain.verifications
+             if v.exists and not v.flagged and v.citation.article_no}
+    # No fallback to the whole window here: a judgment beside an answer has
+    # to be about the law that answer uses.
+    used = [s for s in plain.sources if (s.statute_id, s.article_no) in cited]
+    result.stage3.related_judgments = tuple(related_judgments(used, conn=conn)) if used else ()
+    return result

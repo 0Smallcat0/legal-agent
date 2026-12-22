@@ -37,6 +37,12 @@ python app.py
 法條、處理步驟和判決都由程式產生。只有「分析研判」那一段要用語言模型——裝好
 [Ollama](https://ollama.com) 後執行 `ollama pull llama3.1`，重新開啟程式就有。
 
+有付費 ChatGPT 的人可以得到好很多的答案：裝好並登入
+[Codex CLI](https://github.com/openai/codex)，Windows 上直接點兩下 `start-with-chatgpt.cmd`；
+其他系統用 `LEGAL_AGENT_PROVIDER=codex python app.py`。你寫的內容會送到 OpenAI。
+在 50 題真人問過的問題上，兩個不知情的模型評審分別有 27 題和 40 題選它，而不選直接問同一個模型
+（[比較方法和全部結果](evals/realq/RESULTS.md)）。
+
 **答錯了？** 用[回報表單](https://github.com/0Smallcat0/legal-agent/issues/new?template=wrong-answer.yml)
 貼上你當時輸入的原話和它的回答。這是讓它變準最有用的資料；表單是公開的，不要貼個資。
 

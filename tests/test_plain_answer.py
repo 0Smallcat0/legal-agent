@@ -1,0 +1,139 @@
+"""The answer the page opens with: the model may propose law, only code admits it."""
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from legal_agent.data.bootstrap import ensure_corpus
+from legal_agent.data.database import connect
+from legal_agent.data.lookup import (
+    amendments,
+    as_in_force,
+    canonical_article,
+    lookup_laws,
+    open_article,
+    timing_note,
+)
+from legal_agent.dialogue.flow import SessionState, Stage, advance_to_plain, handle_turn
+from legal_agent.dialogue.plain_answer import answer_plain
+
+GOOD = (
+    "先講結論\n可以請病假。\n\n為什麼\n1. 勞工請假規則第4條:未住院者,一年內合計不得超過三十日。\n\n"
+    "現在怎麼做\n1. 用文字訊息請假並附就診證明。\n\n什麼情況會不一樣\n- 超過三十日。"
+)
+
+
+@pytest.fixture(scope="module")
+def conn(tmp_path_factory):
+    path = tmp_path_factory.mktemp("plain") / "full.db"
+    ensure_corpus(str(path))
+    c = connect(path)
+    yield c
+    c.close()
+
+
+def _model(names: str, answer: str, repaired: str = ""):
+    def llm(prompt: str) -> str:
+        if "只輸出 JSON" in prompt:
+            return names
+        return repaired if "沒有通過查核" in prompt else answer
+    return llm
+
+
+@pytest.mark.parametrize("raw,want", [
+    ("184", "第184條"), ("第184條", "第184條"), ("15-1", "第15-1條"), ("第15條之1", "第15-1條"), ("", None),
+])
+def test_article_numbers_are_read_in_every_common_form(raw, want):
+    assert canonical_article(raw) == want
+
+
+def test_an_article_is_opened_from_either_set_and_an_invented_one_from_neither(conn):
+    assert open_article("勞基法", "24", conn).statute_id == "勞動基準法"
+    assert "普通傷病假" in open_article("勞工請假規則", "4", conn).content
+    assert open_article("勞工請假規則", "99", conn) is None
+    assert open_article("網購糾紛處理法", "1", conn) is None
+
+
+def test_the_lookup_set_repeats_no_law_of_the_ranked_corpus(conn):
+    ranked = {r[0] for r in conn.execute("SELECT DISTINCT statute_id FROM statutes")}
+    assert lookup_laws() and not ranked & set(lookup_laws())
+
+
+def test_a_named_article_that_does_not_exist_is_dropped_and_reported(conn):
+    names = '{"articles":[{"law":"勞工請假規則","no":"4"},{"law":"勞工請假規則","no":"99"}]}'
+    got = answer_plain("想請病假", [], _model(names, GOOD), conn)
+    assert got.named == ["勞工請假規則第4條"] and got.not_found == ["勞工請假規則99"]
+    assert got.ok and not got.removed
+
+
+def test_a_citation_outside_the_sources_never_reaches_the_reader(conn):
+    names = '{"articles":[{"law":"勞工請假規則","no":"4"}]}'
+    bad = GOOD.replace("現在怎麼做", "2. 勞工請假規則第99條也這樣規定。\n\n現在怎麼做")
+    got = answer_plain("想請病假", [], _model(names, bad, repaired=bad), conn)
+    assert "第99條" not in got.text and got.removed
+    assert "勞工請假規則第4條" in got.text
+
+
+def test_the_page_falls_back_when_the_model_returns_nothing(conn):
+    _, state = handle_turn(SessionState(), "退租後房東不退押金,說要抵違約金")
+    for _ in range(6):
+        if state.stage is Stage.READY_FOR_STAGE3:
+            break
+        _, state = handle_turn(state, "請幫我分析")
+    result = advance_to_plain(state, llm=lambda _p: "", conn=conn)
+    assert result.plain is None and result.stage3.retrieved
+
+
+def test_simplified_characters_and_stray_english_do_not_reach_the_reader(conn):
+    names = '{"articles":[{"law":"勞工請假規則","no":"4"}]}'
+    slip = GOOD.replace("可以請病假。", "你有权請病假,這是你的 defense。")
+    clean = GOOD.replace("可以請病假。", "你有权請病假,這是你的理由。")
+    got = answer_plain("想請病假", [], _model(names, slip, repaired=clean), conn)
+    assert "你有權請病假,這是你的理由。" in got.text
+
+
+def test_only_the_sentence_with_a_rejected_citation_is_removed(conn):
+    names = '{"articles":[{"law":"勞工請假規則","no":"4"}]}'
+    bad = GOOD.replace("可以請病假。", "可以請病假。勞工請假規則第99條也這樣說。")
+    got = answer_plain("想請病假", [], _model(names, bad, repaired=bad), conn)
+    assert "可以請病假。" in got.text and "第99條" not in got.text and got.ok
+
+
+def test_a_real_article_named_in_book_marks_is_kept(conn):
+    names = '{"articles":[{"law":"勞工請假規則","no":"4"}]}'
+    got = answer_plain("想請病假", [], _model(names, GOOD.replace("勞工請假規則第4條", "《勞工請假規則》第4條")), conn)
+    assert "勞工請假規則第4條" in got.text and not got.removed
+
+
+def test_an_amended_article_changes_on_the_day_it_takes_effect(conn):
+    old = conn.execute("SELECT content FROM statutes WHERE statute_id='民法' AND article_no='第1223條'").fetchone()[0]
+    now = open_article("民法", "1223", conn)
+    before, after = as_in_force(now, date(2027, 2, 16)), as_in_force(now, date(2027, 2, 17))
+    assert "兄弟姊妹" in old and before.content == now.content
+    assert "兄弟姊妹" not in after.content and after.effective_from == "2027-02-17"
+
+
+def test_an_amendment_without_a_date_is_shown_as_not_yet_in_force(conn):
+    leave = open_article("性別平等工作法", "15", conn)
+    assert "產假八星期" in leave.content
+    assert "還沒施行" in timing_note(leave) and "十四星期" in timing_note(leave)
+    assert timing_note(open_article("性別平等工作法", "14", conn)) == ""
+
+
+def test_every_amended_article_is_one_the_corpus_holds(conn):
+    for law, article in amendments():
+        assert conn.execute("SELECT 1 FROM statutes WHERE statute_id=? AND article_no=?", (law, article)).fetchone()
+
+
+@pytest.mark.parametrize("provider,want", [("codex", "True"), ("ollama", "False"), ("hf", "False")])
+def test_only_a_model_measured_good_enough_writes_the_plain_page(provider, want):
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "LEGAL_AGENT_PROVIDER": provider}
+    env.pop("LEGAL_AGENT_PLAIN_ANSWER", None)
+    out = subprocess.run([sys.executable, "-c", "from legal_agent import config; print(config.PLAIN_ANSWER)"],
+                         env=env, capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == want
