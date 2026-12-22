@@ -18,7 +18,9 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
 
+from legal_agent import config
 from legal_agent.anti_hallucination import verifier
 from legal_agent.data.lookup import open_article
 from legal_agent.data.models import Statute
@@ -44,11 +46,11 @@ ANSWER_PROMPT = """你在幫一個沒有法律背景的臺灣人看懂自己的�
 - 他一共問了幾件事?每一件都要答到。
 - 逐條讀條文的要件、但書和例外,再對他說的事實。他沒說、但會改變結論的事,放進最後一段。
 
-【怎麼寫】用臺灣的繁體中文、白話、完整的短句,對著「你」說。不用粗體、表格、英文。照這四段,段落標題照抄:
+【怎麼寫】用臺灣的繁體中文、白話、完整的短句,對著「你」說。不用粗體、表格;一個英文字、一個簡體字都不要出現。照這四段,段落標題照抄:
 先講結論
 (2 到 5 句。第一句就回答他問的事:可以、不可以、多半可以、要看哪一件事。問了幾件就依序答幾件。不要用「視情況而定」代替答案。)
 為什麼
-(2 到 4 點,每點一到三句:條文怎麼規定,套到你的情況是什麼意思。寫出法規全名和條號,例如「民法第432條」。)
+(2 到 4 點,每點一到三句:條文怎麼規定,套到你的情況是什麼意思。每次提到條文都寫法規全名加條號,例如「民法第432條」,不要只寫「第432條」。)
 現在怎麼做
 (3 到 5 步,用 1. 2. 3. 編號,從今天就能做、最省錢的開始。寫明找哪個單位、帶什麼、開口怎麼說。對方是可以談的人時,給一段可以直接傳給對方的話,60 到 120 字。)
 什麼情況會不一樣
@@ -58,6 +60,7 @@ ANSWER_PROMPT = """你在幫一個沒有法律背景的臺灣人看懂自己的�
 - 只引用下面列出的條文;沒列出的法條、判決字號、函釋字號一律不寫。條文沒有寫的金額、天數、罰則,不要說成是條文規定的。
 - 條文裡有和他有關的期限,一定要講,照條文的數字寫。
 - 下面的條文和問題無關的,不要提。
+- 寫「告訴乃論」「非告訴乃論」「公訴」之前,先在條文裡找到依據;找不到就不要寫。
 - 條文真的不能回答的部分,直接說這一點條文沒有寫,要問哪個單位;其他部分照樣回答。
 - 對他不利的結果要老實講。不替他保證會贏。
 - 有自傷或傷人的念頭時,第一段先請他打 1925 安心專線或 110,再回答法律問題。
@@ -96,7 +99,9 @@ class PlainAnswer:
 
     @property
     def ok(self) -> bool:
-        return all(h in self.text for h in HEADINGS[:3])
+        """Every part a reader needs is there, and the conclusion is not empty."""
+        head = self.text.partition(HEADINGS[1])[0].replace(HEADINGS[0], "").strip()
+        return all(h in self.text for h in HEADINGS[:3]) and len(head) >= 5
 
 
 def name_articles(question: str, llm: Callable[[str], str], conn) -> tuple[list[Statute], list[str]]:
@@ -129,8 +134,41 @@ def _flagged(answer: str, sources: list[Statute], conn) -> tuple[list, list]:
     return found, [v for v in found if v.flagged or not v.exists]
 
 
+@lru_cache(maxsize=1)
+def _simplified() -> dict:
+    """Simplified characters that no Big5 text contains -> the Taiwan form.
+    Built from OpenCC's STCharacters and TWVariants (Apache-2.0). Characters
+    both scripts use (后, 里, 台) are left alone: only a phrase could decide them."""
+    simplified, traditional = (config.CORPUS_DIR / "simplified_chars_v1.txt").read_text(encoding="utf-8").split()
+    return str.maketrans(simplified, traditional)
+
+
+# English that Taiwanese readers use as it is; any other word is a slip of the model.
+_ENGLISH_OK = {"line", "email", "e-mail", "app", "atm", "pdf", "facebook", "ptt", "dcard", "google", "id", "ig"}
+
+
+def _stray_english(text: str) -> list[str]:
+    return sorted({w for w in re.findall(r"[A-Za-z][A-Za-z-]{2,}", text) if w.lower() not in _ENGLISH_OK})
+
+
+def _drop_sentences(text: str, raws: set[str]) -> tuple[str, list[str]]:
+    """Take out the sentences that carry a rejected citation, and a line left empty by it."""
+    kept, removed = [], []
+    for line in text.split("\n"):
+        parts = re.findall(r"[^。!?！？]*[。!?！？」]*", line)
+        good = [p for p in parts if not any(r in p for r in raws)]
+        gone = [p for p in parts if p and any(r in p for r in raws)]
+        removed += gone
+        rest = "".join(good)
+        if gone and len(re.sub(r"[\s\d.、\-一二三四五]", "", rest)) < 6:
+            continue
+        kept.append(rest)
+    return "\n".join(kept).strip(), removed
+
+
 def _tidy(text: str) -> str:
-    text = re.sub(r"\*\*|__|^[ \t]*#{1,6}[ \t]*", "", text or "", flags=re.M)
+    text = (text or "").translate(_simplified())
+    text = re.sub(r"\*\*|__|^[ \t]*#{1,6}[ \t]*", "", text, flags=re.M)
     text = re.sub(rf"^[ \t]*【?({'|'.join(HEADINGS)})】?[ \t]*[:：]?[ \t]*$", r"\1", text, flags=re.M)
     at = text.find(HEADINGS[0])
     return re.sub(r"\n{3,}", "\n\n", text[at:] if at > 0 else text).strip()
@@ -143,18 +181,17 @@ def answer_plain(question: str, retrieved: list[Statute], llm: Callable[[str], s
     articles = _render(chosen)
     text = _tidy(llm(ANSWER_PROMPT.format(articles=articles, question=question)))
     found, bad = _flagged(text, chosen, conn)
-    if bad:
-        problems = "\n".join(f"- {v.citation.raw}:{v.reason}" for v in bad)
+    english = _stray_english(text)
+    if bad or english:
+        problems = "\n".join(
+            [f"- {v.citation.raw}:{v.reason}" for v in bad]
+            + [f"- 「{w}」是英文,改成中文" for w in english])
         fixed = _tidy(llm(REPAIR_PROMPT.format(problems=problems, articles=articles, answer=text)))
         if all(h in fixed for h in HEADINGS[:3]):
             text = fixed
             found, bad = _flagged(text, chosen, conn)
     removed = []
     if bad:
-        raws = {v.citation.raw for v in bad}
-        kept = []
-        for line in text.split("\n"):
-            (removed if any(r in line for r in raws) else kept).append(line)
-        text = "\n".join(kept).strip()
+        text, removed = _drop_sentences(text, {v.citation.raw for v in bad})
         found, _ = _flagged(text, chosen, conn)
     return PlainAnswer(text, chosen, found, [s.statute_id + s.article_no for s in named], missing, removed)

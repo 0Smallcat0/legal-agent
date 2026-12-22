@@ -74,3 +74,18 @@ def test_the_page_falls_back_when_the_model_returns_nothing(conn):
         _, state = handle_turn(state, "請幫我分析")
     result = advance_to_plain(state, llm=lambda _p: "", conn=conn)
     assert result.plain is None and result.stage3.retrieved
+
+
+def test_simplified_characters_and_stray_english_do_not_reach_the_reader(conn):
+    names = '{"articles":[{"law":"勞工請假規則","no":"4"}]}'
+    slip = GOOD.replace("可以請病假。", "你有权請病假,這是你的 defense。")
+    clean = GOOD.replace("可以請病假。", "你有权請病假,這是你的理由。")
+    got = answer_plain("想請病假", [], _model(names, slip, repaired=clean), conn)
+    assert "你有權請病假,這是你的理由。" in got.text
+
+
+def test_only_the_sentence_with_a_rejected_citation_is_removed(conn):
+    names = '{"articles":[{"law":"勞工請假規則","no":"4"}]}'
+    bad = GOOD.replace("可以請病假。", "可以請病假。勞工請假規則第99條也這樣說。")
+    got = answer_plain("想請病假", [], _model(names, bad, repaired=bad), conn)
+    assert "可以請病假。" in got.text and "第99條" not in got.text and got.ok
