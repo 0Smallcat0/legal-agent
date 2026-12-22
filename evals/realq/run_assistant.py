@@ -2,8 +2,7 @@
 
     python evals/realq/run_assistant.py questions.json out.json [--split main] [--limit N]
 
-The visitor pastes the question and then says 「請幫我分析」 to everything the
-interview asks. The page is app.py's own HTML turned into text; a collapsed
+The visitor pastes the question and adds nothing. The page is app.py's own HTML turned into text; a collapsed
 statute text is left out, because the reader has not opened it.
 Model and retrieval come from the usual settings (LEGAL_AGENT_OLLAMA_MODEL ...).
 """
@@ -26,10 +25,9 @@ from legal_agent.data.database import connect  # noqa: E402
 from legal_agent.dialogue.codex_llm import codex_llm  # noqa: E402
 from legal_agent.dialogue.flow import (  # noqa: E402
     SessionState,
-    Stage,
     advance_to_plain,
     advance_to_stage3,
-    handle_turn,
+    skip_interview,
 )
 from legal_agent.dialogue.ollama_llm import ollama_llm  # noqa: E402
 from legal_agent.retrieval import retriever  # noqa: E402
@@ -37,18 +35,15 @@ from legal_agent.retrieval import retriever  # noqa: E402
 
 def page_text(markup: str) -> str:
     markup = re.sub(r"<details.*?</details>", "", markup, flags=re.S)
+    markup = re.sub(r"<button.*?</button>", "", markup, flags=re.S)
+    markup = re.sub(r"<t[hd]>", "| ", re.sub(r"</t[hd]>", " ", markup)).replace("</tr>", "|\n")
     markup = re.sub(r"</(?:div|p|li|h4|span|ul)>|<br\s*/?>", "\n", markup)
     text = html.unescape(re.sub(r"<[^>]+>", "", markup))
     return re.sub(r"\n\s*\n+", "\n", text).strip()
 
 
 def ask(question: str, llm, conn, old_page: bool = False):
-    state = SessionState()
-    _, state = handle_turn(state, question)
-    for _ in range(8):
-        if state.stage is Stage.READY_FOR_STAGE3:
-            break
-        _, state = handle_turn(state, "請幫我分析")
+    state = skip_interview(SessionState(), question)
     return (advance_to_stage3 if old_page else advance_to_plain)(state, llm=llm, conn=conn)
 
 

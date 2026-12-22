@@ -36,6 +36,7 @@ from legal_agent.anti_hallucination.honesty import grade_honesty, lexicon_hit
 from legal_agent.anti_hallucination.verifier import verify_answer
 from legal_agent.data.bootstrap import ensure_corpus
 from legal_agent.data.database import connect
+from legal_agent.data.lookup import lookup_laws
 from legal_agent.data.statute_text import mark_provisos
 from legal_agent.dialogue.codex_llm import codex_llm, codex_path
 from legal_agent.dialogue.flow import (
@@ -45,6 +46,7 @@ from legal_agent.dialogue.flow import (
     advance_to_stage3,
     handle_turn,
     handle_turn_smart,
+    skip_interview,
 )
 from legal_agent.dialogue.intake import FIELD_LABELS
 from legal_agent.dialogue.ollama_llm import ollama_available, ollama_llm
@@ -193,6 +195,14 @@ CSS = """
 
 .ladder {white-space:pre-wrap; font-size:var(--fs-meta); border-radius:6px; padding:12px;
   background:var(--background-fill-secondary); line-height:1.8}
+.seccard {position:relative}
+.seccard .to {font-size:var(--fs-meta); color:var(--muted)}
+.seccard .copy {position:absolute; top:8px; right:10px; font-size:var(--fs-meta); padding:3px 12px;
+  border:1px solid var(--border-color-primary); border-radius:6px; cursor:pointer}
+table.cmp {width:100%; border-collapse:collapse; margin:8px 0; font-size:var(--fs-body); line-height:1.6}
+table.cmp th, table.cmp td {border:1px solid var(--border-color-primary); padding:6px 9px;
+  text-align:left; vertical-align:top}
+table.cmp th {background:var(--background-fill-secondary); font-weight:600}
 h4.blockhead {margin:16px 0 2px; font-size:var(--fs-title); font-weight:600; color:var(--body-text-color)}
 
 /* empty state shown in the result column before the first consultation */
@@ -253,6 +263,23 @@ EMPTY_STATE = """
 LOADING_HTML = (
     '<div class="loading"><span class="spin"></span>檢索法源、逐筆查核並產生說明中…</div>'
 )
+
+
+LOADING_PLAIN_HTML = (
+    '<div class="loading"><span class="spin"></span>正在找條文、寫回答、逐條核對,大約 2 分鐘,這一頁先不要關…</div>'
+)
+
+# With a strong model the page is one answer, so the promise beside it says that.
+EMPTY_STATE_PLAIN = """
+<div class="empty-state">
+  <b>回答會顯示在這裡</b>
+  <ol>
+    <li>結論:你問的每一件事,可以還是不可以</li>
+    <li>為什麼:條文怎麼規定,套到你的情況</li>
+    <li>現在怎麼做,和一段可以直接傳給對方的話</li>
+  </ol>
+</div>
+"""
 
 
 # ── data bootstrap ───────────────────────────────────────────────────────────
@@ -418,7 +445,7 @@ def _sections_html(result) -> str:
 
 # ── 法律諮詢(clinic flow;Stages 1–2 rule-based, retrieval fires once) ───────
 def _fresh_chat() -> list[dict]:
-    where = ("\n\n回答由你自己的 ChatGPT 帳號產生,你寫的內容會送到 OpenAI;一題約 2 到 3 分鐘。"
+    where = ("\n\n回答由你自己的 ChatGPT 帳號產生,你寫的內容會送到 OpenAI;一題約 2 分鐘。"
              if _codex_ready() else "")
     return [{"role": "assistant", "content": GREETING + where}]
 
@@ -506,7 +533,40 @@ def _assumptions_html(result) -> str:
     return f'<div class="note">{escape(text)}</div>'
 
 
-_FOUR_PARTS = ("先講結論", "為什麼", "現在怎麼做", "什麼情況會不一樣")
+_PARTS = ("先講結論", "為什麼", "現在怎麼做", "可以直接傳的話", "什麼情況會不一樣")
+_COPY = ("navigator.clipboard.writeText(this.parentNode.querySelector('.b').innerText)"
+         ".then(()=>{this.textContent='已複製'})")
+
+
+def _body_html(body: str) -> str:
+    """Plain text, except that lines of | cells | become a table."""
+    out, rows, text = [], [], []
+
+    def flush_text():
+        if "".join(text).strip():
+            out.append(f'<div class="b">{escape(chr(10).join(text).strip())}</div>')
+        text.clear()
+
+    def flush_rows():
+        cells = [[c.strip() for c in row.strip().strip("|").split("|")] for row in rows]
+        cells = [c for c in cells if not all(re.fullmatch(r":?-+:?", x) for x in c)]
+        for i, row in enumerate(cells):
+            tag = "td" if i else "th"
+            cells[i] = "<tr>" + "".join(f"<{tag}>{escape(x)}</{tag}>" for x in row) + "</tr>"
+        if cells:
+            out.append(f'<table class="cmp">{"".join(cells)}</table>')
+        rows.clear()
+
+    for line in body.split("\n"):
+        if line.lstrip().startswith("|"):
+            flush_text()
+            rows.append(line)
+        else:
+            flush_rows()
+            text.append(line)
+    flush_text()
+    flush_rows()
+    return "".join(out)
 
 
 def _plain_result_html(result) -> str:
@@ -515,12 +575,17 @@ def _plain_result_html(result) -> str:
     plain = result.plain
     blocks, title, lines = [], "", []
     for line in [*plain.text.split("\n"), None]:
-        if line is None or line.strip() in _FOUR_PARTS:
+        if line is None or line.strip() in _PARTS:
             body = "\n".join(lines).strip()
             if body:
-                cls = "primary" if title == _FOUR_PARTS[0] else ""
-                blocks.append(f'<div class="seccard {cls}"><div class="t">{escape(title)}</div>'
-                              f'<div class="b">{escape(body)}</div></div>')
+                cls = "primary" if title == _PARTS[0] else ""
+                copy = (f'<button class="copy" onclick="{_COPY}">複製</button>' if title == _PARTS[3] else "")
+                to = ""
+                if copy and body.startswith("傳給"):     # who it is for; not part of what is pasted
+                    to, _, body = body.partition("\n")
+                    to = f'<div class="to">{escape(to)}</div>'
+                blocks.append(f'<div class="seccard {cls}"><div class="t">{escape(title)}</div>{to}'
+                              f"{copy}{_body_html(body)}</div>")
             title, lines = (line or "").strip(), []
         else:
             lines.append(line)
@@ -592,9 +657,57 @@ def _ready_summary(state: SessionState) -> str:
     return "\n".join(lines)
 
 
+def _consult_direct(message: str, history: list[dict], state: SessionState):
+    """A strong model: the first message is answered as it stands, and every
+    later message continues the same case until 「重新開始」."""
+    message = (message or "").strip()
+    if not message:
+        yield history, state, gr.update(), ""
+        return
+    before = state if state.stage is Stage.READY_FOR_STAGE3 else None
+    earlier = [h for h in history if h["role"] == "user"]
+    history = [*history, {"role": "user", "content": message}]
+    wait = {"role": "assistant", "content": "收到,大約 2 分鐘後好。這一頁先不要關。"}
+    yield [*history, wait], state, LOADING_PLAIN_HTML, ""
+    followup = ""
+    if before is None:
+        state = skip_interview(SessionState(), message)
+    else:
+        said = [_chat_text(h) for h in earlier[1:]]
+        followup = "\n".join([*(f"他後來補充:{t}" for t in said),
+                              f"上一份回答:\n{getattr(state, 'last_answer', '')}",
+                              f"他看完回答後接著說:{message}"])
+    conn = connect(config.DB_PATH)
+    try:
+        result = advance_to_plain(state, llm=codex_llm(), conn=conn, followup=followup)
+    except Exception as exc:
+        print(f"answer failed: {exc!r}")
+        history.append({"role": "assistant", "content": "這次沒有產生回答。你打的字放回輸入框了,再按一次「送出」。"
+                        "連續兩次都這樣,通常是 ChatGPT 額度用完,或 Codex 要重新登入(在終端機執行 codex login)。"})
+        yield history[:-2] + history[-1:], (before or SessionState()), "", message
+        return
+    finally:
+        conn.close()
+    state.last_answer = result.answer
+    history.append({"role": "assistant", "content": "回答好了,在右邊(手機在下面)。"
+                    "還想問、或有事實要補充,直接在這裡接著寫;要問另一件事,先按「重新開始」。"})
+    yield history, state, _consult_result_html(result), ""
+
+
+def _chat_text(entry: dict) -> str:
+    """Gradio 6 hands a message back as a list of parts."""
+    content = entry["content"]
+    if isinstance(content, str):
+        return content
+    return "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content)
+
+
 def consult_step(message: str, history: list[dict], state: SessionState):
     """Streaming handler (generator): yields once per UI update so the result
     column can show a loading indicator during the one-shot retrieval + LLM."""
+    if _codex_ready():
+        yield from _consult_direct(message, history, state)
+        return
     message = (message or "").strip()
     if not message:
         yield history, state, gr.update(), ""
@@ -638,8 +751,12 @@ def consult_step(message: str, history: list[dict], state: SessionState):
     yield history, state, _consult_result_html(result), ""
 
 
+def _empty_state() -> str:
+    return EMPTY_STATE_PLAIN if _codex_ready() else EMPTY_STATE
+
+
 def consult_reset():
-    return _fresh_chat(), SessionState(), EMPTY_STATE, ""
+    return _fresh_chat(), SessionState(), _empty_state(), ""
 
 
 # ── 引用查核(獨立工具,無模型) ────────────────────────────────────────────────
@@ -750,10 +867,13 @@ if config.EMBED_BACKEND == "st":
     threading.Thread(target=_build_dense_index, daemon=True).start()
 
 with gr.Blocks(title="Legal Agent") as demo:
-    gr.HTML(HERO)
+    gr.HTML(HERO.replace("、回答幾個問題,就會看到適用的法條原文、白話說明,和從不花錢到上法院的處理步驟。",
+                         ",就會看到結論、理由、現在怎麼做,和一段可以直接傳給對方的話。")
+            if _codex_ready() else HERO)
 
     with gr.Tab("法律諮詢"):
-        gr.Markdown("描述問題,依提問補齊事實;資料齊備後,系統檢索一次並給出法源、說明與處理順序。")
+        gr.Markdown("把遇到的事寫下來就好,一次寫完也可以。" if _codex_ready() else
+                    "描述問題,依提問補齊事實;資料齊備後,系統檢索一次並給出法源、說明與處理順序。")
         with gr.Row():
             with gr.Column(scale=5):
                 chat = gr.Chatbot(value=_fresh_chat(), label="諮詢對話", height=460, elem_classes=["consult-chat"])
@@ -771,17 +891,20 @@ with gr.Blocks(title="Legal Agent") as demo:
                         ["我的品牌名稱被別人搶先註冊商標,可以要回來嗎?"],
                     ],
                     inputs=[msg_in],
-                    label="範例開場(最後一則資料庫未涵蓋,系統應誠實說不知道)",
+                    label="範例" if _codex_ready() else "範例開場(最後一則資料庫未涵蓋,系統應誠實說不知道)",
                 )
             with gr.Column(scale=7):
-                consult_out = gr.HTML(value=EMPTY_STATE, label="諮詢結果")
+                consult_out = gr.HTML(value=_empty_state(), label="諮詢結果", elem_id="answer")
         consult_state = gr.State(SessionState())
-        btn_send.click(
-            consult_step, [msg_in, chat, consult_state], [chat, consult_state, consult_out, msg_in]
-        )
-        msg_in.submit(
-            consult_step, [msg_in, chat, consult_state], [chat, consult_state, consult_out, msg_in]
-        )
+        # On a phone the answer is below the chat, so go there when it is ready.
+        show = ("() => { const a = document.getElementById('answer');"
+                " if (window.innerWidth < 800 && a && a.querySelector('.seccard'))"
+                " a.scrollIntoView({behavior: 'smooth'}); }")
+        gr.on(
+            [btn_send.click, msg_in.submit], consult_step,
+            [msg_in, chat, consult_state], [chat, consult_state, consult_out, msg_in],
+            trigger_mode="once",
+        ).then(None, js=show)
         btn_reset.click(consult_reset, [], [chat, consult_state, consult_out, msg_in])
 
     with gr.Tab("引用查核"):
@@ -833,7 +956,9 @@ with gr.Blocks(title="Legal Agent") as demo:
         gr.HTML(STATS)
         gr.Markdown(load_results_md())
 
-    gr.HTML(FOOTER)
+    gr.HTML(FOOTER.replace("(18 部民生法規、3,758 條現行條文)", f"({18 + len(lookup_laws())} 部法規)")
+            .replace("資料庫沒有涵蓋的問題,系統會直接說不知道,不會硬答。", "")
+            if _codex_ready() else FOOTER)
     demo.load(check_citations, [ans_in, asof_1], out_check)
     demo.load(compare_timeslice, [q_in], out_retr)
 

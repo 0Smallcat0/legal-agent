@@ -1,0 +1,2882 @@
+[
+{
+"judge": "claude",
+"n": 6,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都正確適用第12條，但對手沒有說明如何確認漏點、留證據和協商。"
+},
+{
+"judge": "claude",
+"n": 3,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "防濫用做法相近，助理另外說清楚個資法第5、19、20條的必要範圍與第51條例外。"
+},
+{
+"judge": "claude",
+"n": 17,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "結論相同，助理多了請假程序、更正假別、補發工資及全勤與不利處分的保障。"
+},
+{
+"judge": "claude",
+"n": 66,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者結論都對，助理還說明如何查判決是否確定及要準備哪些文件，對手沒有行動步驟。"
+},
+{
+"judge": "claude",
+"n": 8,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "對手提到抵充舊欠很有用，但助理把門檻、時效起算與催繳不能無限延長時效說得更完整。"
+},
+{
+"judge": "claude",
+"n": 52,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都正確，助理多說明起訴前須先經法院調解、管轄法院及減價算法。"
+},
+{
+"judge": "claude",
+"n": 20,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者實質相近，助理開頭逐題回答且較精簡，並點出福委會若是第三人須經勞工同意。"
+},
+{
+"judge": "claude",
+"n": 31,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "對手的求償項目更完整，還提醒簡易判決風險、財物損失限制、強制險及訴之聲明寫法。"
+},
+{
+"judge": "claude",
+"n": 22,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 1,
+"next_step": 0,
+"clear": 1,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "對手在表格主打已失效的防疫隔離假，也漏了家庭照顧假的重大事由要件和可請事假的規定。"
+},
+{
+"judge": "claude",
+"n": 60,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "助理開頭就回答兩個選項，並用表格說清孫子女何時才輪到繼承，也提醒清償順序風險。"
+},
+{
+"judge": "claude",
+"n": 35,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "助理只談第5條，漏了第33條授權及高速公路管制規則，對手把來由和法源層次交代得較完整。"
+},
+{
+"judge": "claude",
+"n": 62,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都正確區分媽媽和生父的房子，助理還說明去哪裡查產權、認領紀錄及保存撫育證據。"
+},
+{
+"judge": "claude",
+"n": 47,
+"swapped": true,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 1,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "hard_to_read",
+"note": "助理列出委任、行紀、承攬運送等多種契約，一般人難懂，對手用情境表直接說明誰負責。"
+},
+{
+"judge": "claude",
+"n": 21,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者算法都對，助理另列休息日倍率、指出1.33和1.66會少算，並教如何核對與追討。"
+},
+{
+"judge": "claude",
+"n": 50,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 1,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "no_direct_answer",
+"note": "對手對已入帳款項只說可能受限並請人去問，助理明說警示期間不能領，並區分衍生管制帳戶。"
+},
+{
+"judge": "claude",
+"n": 29,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者結論相同，助理另外說明劃線的法源、紅線效力，以及未明顯妨礙通行時未必能拖吊。"
+},
+{
+"judge": "claude",
+"n": 2,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "法律判斷一致，助理開頭逐題回答，並說清十天怎麼算、必須在期限內送達及可直接用的通知。"
+},
+{
+"judge": "claude",
+"n": 24,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者工時推算一致，助理多算出超時時數、加班倍率，並說明索取出勤紀錄和申訴回覆期限。"
+},
+{
+"judge": "claude",
+"n": 36,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "對手較精簡，但助理補上有人受傷時的吊銷駕照處分、故意的判斷，並先請警方確認對方傷勢。"
+},
+{
+"judge": "claude",
+"n": 58,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者分配算法都對，對手把繼承手續按順序列出，並整理文件與期限，較能照著辦。"
+},
+{
+"judge": "claude",
+"n": 47,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 1,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "hard_to_read",
+"note": "對手用情境表直接說誰負責，助理列出委任、行紀、承攬運送等契約類型，一般人較難消化。"
+},
+{
+"judge": "claude",
+"n": 4,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": true
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "助理正確指出熱灰燼入桶另有罰則而對手漏掉，但助理說租客不能主張民法第793條，忽略了準用規定。"
+},
+{
+"judge": "claude",
+"n": 36,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "對手較精簡，但助理補上有人受傷時的吊銷駕照處分、故意的判斷，並先請警方確認對方傷勢。"
+},
+{
+"judge": "claude",
+"n": 43,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都正確，助理提醒別再代繳以免被認為承認，也說清第84條例外、賣方催告和利益不存在的影響。"
+},
+{
+"judge": "claude",
+"n": 49,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 1,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "hard_to_read",
+"note": "助理最後一段文字殘缺，看不出二手賣家不適用什麼規定，對手把消保法第19條和可求償項目說得清楚。"
+},
+{
+"judge": "claude",
+"n": 64,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": true,
+"reversed": false
+},
+"why_loser_lost": "false_statement",
+"note": "對手把顯失公平說成繼承人受保護的要件，助理正確說明原則上負有限責任、由債權人證明例外。"
+},
+{
+"judge": "claude",
+"n": 7,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "助理漏掉都更會設立管理及解散辦法而繞到民法委任，對手雖無條號且名稱不精確，仍指出該辦法、監事和大會途徑。"
+},
+{
+"judge": "claude",
+"n": 45,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": true,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "對手把第71條的內容誤寫成第67條，助理對執行名義、先訴抗辯和停止執行的說明也更完整。"
+},
+{
+"judge": "claude",
+"n": 2,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "法律判斷一致，助理開頭逐題回答，並說清十天怎麼算、必須在期限內送達及可直接用的通知。"
+},
+{
+"judge": "claude",
+"n": 57,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "助理開頭用表格分清三種情況，並補上原諒會喪失撤銷權、撤銷通知方式及範例，對手開頭的可以稍嫌樂觀。"
+},
+{
+"judge": "claude",
+"n": 61,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都正確指出未收養就沒有繼承權，助理還說明查收養登記、辦收養或遺囑的做法及三年表示期限。"
+},
+{
+"judge": "claude",
+"n": 65,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都說明重大虐待加上表示不得繼承才會失權，助理另指出不能自行放棄扶養義務並給出具體步驟。"
+},
+{
+"judge": "claude",
+"n": 61,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都正確指出未收養就沒有繼承權，助理還說明查收養登記、辦收養或遺囑的做法及三年表示期限。"
+},
+{
+"judge": "claude",
+"n": 21,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者算法都對，助理另列休息日倍率、指出1.33和1.66會少算，並教如何核對與追討。"
+},
+{
+"judge": "claude",
+"n": 48,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者結論相同，助理多說明解約須書面、先前通知不明確要補發，以及賣家仍寄貨時怎麼處理。"
+},
+{
+"judge": "claude",
+"n": 65,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都說明重大虐待加上表示不得繼承才會失權，助理另指出不能自行放棄扶養義務並給出具體步驟。"
+},
+{
+"judge": "claude",
+"n": 64,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": true,
+"reversed": false
+},
+"why_loser_lost": "false_statement",
+"note": "對手把顯失公平說成繼承人受保護的要件，助理正確說明原則上負有限責任、由債權人證明例外。"
+},
+{
+"judge": "claude",
+"n": 34,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 1,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "hard_to_read",
+"note": "對手用一張表逐車種回答人行道和斑馬線，並分清家長推與孩子自己騎，助理的答案較分散。"
+},
+{
+"judge": "claude",
+"n": 18,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者法律判斷一致，對手逐項檢視合約要求，並明說薪水是勞務對價、原則上不能要求返還。"
+},
+{
+"judge": "claude",
+"n": 1,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都分清行政罰鍰和民事違約金，助理多說明工期怎麼算、展延與異議步驟及撤銷規約的三個月期限。"
+},
+{
+"judge": "claude",
+"n": 15,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都正確說明整天放假、出勤加倍，助理還教留證據、算金額及公司拒付時怎麼追討。"
+},
+{
+"judge": "claude",
+"n": 60,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "助理開頭就回答兩個選項，並用表格說清孫子女何時才輪到繼承，也提醒清償順序風險。"
+},
+{
+"judge": "claude",
+"n": 44,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "對手簡短正確，助理另說明先查退款條款，以及自己指定其他帳戶而增加的費用要自付。"
+},
+{
+"judge": "claude",
+"n": 10,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都正確，助理更清楚區分房東拖延前後的損失、設備歸屬，也提醒用電安全和租賃住宅條例。"
+},
+{
+"judge": "claude",
+"n": 30,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者結論相同，助理補充三年內不得重考、拒測另外計次，以及救濟期限從裁決書送達起算。"
+},
+{
+"judge": "claude",
+"n": 9,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者結論相同，助理多說清十天怎麼算、信函要在期限內送達，以及不同身分的通知和回覆方式。"
+},
+{
+"judge": "claude",
+"n": 4,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": true
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "對手漏掉熱灰燼投入垃圾桶另屬違規，助理有答到，但助理說租客不能直接主張民法第793條並不正確。"
+},
+{
+"judge": "claude",
+"n": 19,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 1,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "hard_to_read",
+"note": "兩者法律和特休算法都對，助理開頭逐題回答，對手夾雜定額進用等沒問的內容，篇幅過長。"
+},
+{
+"judge": "claude",
+"n": 38,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都正確，對手多說明保全公司的連帶責任，並具體比較住戶、違停者和保全誰較可能是主因。"
+},
+{
+"judge": "claude",
+"n": 63,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者親等和繼承都答對，對手的表格更直接，但只有助理教怎麼查收養紀錄，也說明繼母收養的情形。"
+},
+{
+"judge": "claude",
+"n": 51,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都說簡訊不能證明已被告，助理另說明對方可能已提告但尚未通知，以及如何查證和補發解約通知。"
+},
+{
+"judge": "claude",
+"n": 37,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 1,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "hard_to_read",
+"note": "兩者建議相同，助理用短表分清受僱與承攬時老闆的責任，並直接列出開庭前要做的事，對手篇幅過長。"
+},
+{
+"judge": "claude",
+"n": 35,
+"swapped": true,
+"winner": "base",
+"ours": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "對手指出處罰條例第33條授權及高快速公路管制規則，助理只提第5條和第4條，漏掉直接依據。"
+},
+{
+"judge": "claude",
+"n": 16,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者規則和算法都對，助理另教怎麼向公司確認停假理由，並提醒合法停假時擅自不到班的風險。"
+},
+{
+"judge": "claude",
+"n": 33,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 1,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "hard_to_read",
+"note": "對手內容更多但太長，助理先給可用的法條，再精簡說明刑事、民事防禦和自己提告的期限。"
+},
+{
+"judge": "claude",
+"n": 59,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都答對並點出間接繼承，助理多說明收養、移轉房車給丈夫及婚後租金會造成的差別。"
+},
+{
+"judge": "claude",
+"n": 32,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "助理直接說提告本身不會多一條罪，並說清合法逮捕現行犯的條件及調解撤告的後果。"
+},
+{
+"judge": "claude",
+"n": 23,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者結論相同，助理開頭就回答算不算資遣，並補充法院勞動調解、拒絕受領勞務的工資及調職合法時的風險。"
+},
+{
+"judge": "claude",
+"n": 5,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都說明擅砍有風險、急迫危險可例外，助理另提醒丟回去也可能要賠，並給出通知和調解步驟。"
+},
+{
+"judge": "claude",
+"n": 46,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都說清超過百分之十六的部分無效，助理的簽約步驟較細，但漏了重利罪，對手有說明其要件。"
+},
+{
+"judge": "gemini",
+"n": 6,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "對手正確說明法條但完全沒告訴當事人下一步該怎麼做或留什麼證據，助理兼具正確法律依據與具體止漏、存證和調解步驟。"
+},
+{
+"judge": "gemini",
+"n": 3,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者實務防範建議都很實用，但助理完整說明個資法第5、19、20條及第51條個人活動例外，對手僅概括提及個資法。"
+},
+{
+"judge": "gemini",
+"n": 17,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都正確清楚且有具體申訴方式，但助理進一步補齊第10條請假程序、已誤記為事假的補救，以及全勤獎金按比例扣發與10日內不得為不利處分等最新保障。"
+},
+{
+"judge": "gemini",
+"n": 66,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "對手雖正確說明法條並提及剩餘財產分配，但完全沒有後續行動步驟，助理清楚交代如何向法院查確定時間、辦除戶與向國稅局查遺產。"
+},
+{
+"judge": "gemini",
+"n": 8,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "助理完整說明第21條門檻、五年時效、單純催告未起訴不中斷及時效後拒付規則，並給住戶向管委會查核的具體步驟，對手對當事人的操作指引較簡略。"
+},
+{
+"judge": "gemini",
+"n": 52,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都準確且具體，但助理更精準點出50萬元以下強制法院調解、交付時舉證責任、按市價比例減價公式與鏡頭序號原檔存證。"
+},
+{
+"judge": "gemini",
+"n": 20,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者對調動五原則與自保做法都很到位，但對手以清楚對照表檢視五原則、提醒勿簽自願離職以免影響資遣費與失業給付，並補上1955申訴管道。"
+},
+{
+"judge": "gemini",
+"n": 31,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者法條與程序都正確，但對手額外提醒簡易判決處刑風險、過失傷害附民不含車損財損、可先請領強制險，並給出診斷書記載重點與訴之聲明範例。"
+},
+{
+"judge": "gemini",
+"n": 22,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 1,
+"next_step": 0,
+"clear": 1,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "對手開頭表格先列已失效的防疫隔離假且漏掉勞工請假規則第7條照顧家人按小時請事假與不扣全勤規定，也無請假步驟；助理法規最新、區分清楚且有具體做法。"
+},
+{
+"judge": "gemini",
+"n": 60,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都正確清楚，但助理開宗明義先釐清孫子女是否輪到繼承、列齊聲請拋棄繼承必備文件與向銀行查保證契約的訊息，並提醒未陳報清冊的比例清償風險。"
+},
+{
+"judge": "gemini",
+"n": 35,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "本題核心在問高乘載由來與法律依據，助理漏掉道路交通管理處罰條例第33條及高速公路及快速公路交通管制規則，對手完整交代HOV由來與正確法規授權鏈。"
+},
+{
+"judge": "gemini",
+"n": 62,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都正確區分生母與生父的繼承條件，但對手僅反問兩個問題，助理具體說明如何調地政與戶籍謄本、保存撫育證據與尋求法扶，並補充第1069條及第1147條重點。"
+},
+{
+"judge": "gemini",
+"n": 47,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者對三題都回答清楚且可執行，但助理精準列出買賣、委任、行紀、運送與承攬運送法條及第634條具體免責事由，並提醒請平台保留取餐與送達紀錄。"
+},
+{
+"judge": "gemini",
+"n": 21,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "助理明確點出1.33與1.66倍低於法定4/3與5/3倍的陷阱、補齊休息日與例假突發事件算法，並教勞工調閱第30條出勤紀錄與申請調解，對手則停在反問而缺少行動指引。"
+},
+{
+"judge": "gemini",
+"n": 50,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 0,
+"direction": 1,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "對手未引用存款帳戶管理辦法也未區分警示戶與衍生管制戶，還誤導當事人去問警示戶能否專案提領；助理精準依第5、9、10條說清兩類帳戶差異與補發查詢步驟。"
+},
+{
+"judge": "gemini",
+"n": 29,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都正確回答畫紅線與報警拖吊，但助理完整引用標誌標線設置規則第4、169條及道交條例第56條，還提醒第7-1條不能事後拍照檢舉必須當場報警。"
+},
+{
+"judge": "gemini",
+"n": 2,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都準確區分土地法第104條與民法第426-2條，但助理進一步交代十日計算起迄、提供存證信函文稿，並補充民法第422條及物權編施行法第8-3條對老屋的適用。"
+},
+{
+"judge": "gemini",
+"n": 24,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者工時與輪班間隔核算都正確，但助理明確算出每日逾8小時的5.5至7.5小時加班與倍率、教勞工依第30條調閱分鐘出勤紀錄，並列出第74條60日回覆與不利處分無效保障。"
+},
+{
+"judge": "gemini",
+"n": 36,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者對刑法第185-4條與道交條例第62條都正確，但助理補齊第62條各類傷亡吊照與罰鍰、用白話說明間接故意，並提醒先別修車與攜帶證件做筆錄的注意事項。"
+},
+{
+"judge": "gemini",
+"n": 58,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都講清剩餘財產差額分配與四人均分及手續，但助理更精準引用民法第1151條、遺贈稅法第17-1條一年內實際給付免追稅規定，以及土地法第73條單一繼承人可先辦公同共有登記避免受罰。"
+},
+{
+"judge": "gemini",
+"n": 47,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者對三題都回答清楚且可執行，但助理精準列出買賣、委任、行紀、運送與承攬運送法條及第634條具體免責事由，並提醒請平台保留取餐與送達紀錄。"
+},
+{
+"judge": "gemini",
+"n": 4,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "助理完整涵蓋菸害防制法第18、20、40條與廢棄物清理法第27條禁止將熱灰燼投入垃圾桶的規定，對手漏掉熱灰燼投入貯存設備的違規條文而僅請民眾找消防局。"
+},
+{
+"judge": "gemini",
+"n": 36,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者對刑法第185-4條與道交條例第62條都正確，但助理補齊第62條各類傷亡吊照與罰鍰、用白話說明間接故意，並提醒先別修車與攜帶證件做筆錄的注意事項。"
+},
+{
+"judge": "gemini",
+"n": 43,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都很實用，對手提醒滿18歲前處理很加分，但助理明確引用全部四條核心條文含第84條，並補充第1086、1089條共同代理、第182條返還範圍及勿代繳下期以免被視為承認。"
+},
+{
+"judge": "gemini",
+"n": 49,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 1,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "hard_to_read",
+"note": "助理在「什麼情況會不一樣」段落漏掉第1點消保法第19條說明，留下語意不明的殘句；對手完整說清民法受領遲延與消保法第19條並給出清楚求償範例與步驟。"
+},
+{
+"judge": "gemini",
+"n": 64,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "對手誤用舊法文字把繼承編施行法第1-1條顯失公平的舉證責任顛倒加在繼承人身上；助理精準呈現現行債權人舉證例外、區分國產署標售與法院拍賣，並點出物上保證人可能免補差額。"
+},
+{
+"judge": "gemini",
+"n": 7,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "助理完全漏掉都更會設立管理及解散辦法與監事查核機制而改談民法委任；對手雖用舊法規名稱且未列細目條號，但正確指出該辦法、監事監察權及依行政程序法第46條向主管機關閱卷等有效途徑。"
+},
+{
+"judge": "gemini",
+"n": 45,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": true,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "對手把消債條例第71條不影響對保證人權利的規定誤植為第67條，且漏掉對保人須有執行名義的前提；助理所有條文皆準確，並詳列閱卷、異議之訴與停止執行的實務風險與步驟。"
+},
+{
+"judge": "gemini",
+"n": 2,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都準確區分土地法第104條與民法第426-2條，但助理進一步交代十日計算起迄、提供存證信函文稿，並補充民法第422條及物權編施行法第8-3條對老屋的適用。"
+},
+{
+"judge": "gemini",
+"n": 57,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都正確區分一般贈與與附負擔贈與，但助理完整涵蓋民法第1117條不須無謀生能力、第416條原諒限制、第419條撤銷通知與第182條返還風險，並附具體生活費缺口整理與撤銷文稿。"
+},
+{
+"judge": "gemini",
+"n": 61,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "對手只泛提兩岸條例限制且無實作步驟；助理明確引用民法第1077、1138、1149條與兩岸條例第66條三年期限，並交代查核收養登記、聲請收養應備資料與公證遺囑做法。"
+},
+{
+"judge": "gemini",
+"n": 65,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "對手雖說明民法第1145條與特留分，但未提醒子女不能單方放棄法定扶養義務也無行動步驟；助理涵蓋全部核心法條、交代勿自行停付扶養費並提供蒐證與法扶諮詢步驟。"
+},
+{
+"judge": "gemini",
+"n": 61,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "對手只泛提兩岸條例限制且無實作步驟；助理明確引用民法第1077、1138、1149條與兩岸條例第66條三年期限，並交代查核收養登記、聲請收養應備資料與公證遺囑做法。"
+},
+{
+"judge": "gemini",
+"n": 21,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "助理明確點出1.33與1.66倍低於法定4/3與5/3倍的陷阱、補齊休息日與例假突發事件算法，並教勞工調閱第30條出勤紀錄與申請調解，對手則停在反問而缺少行動指引。"
+},
+{
+"judge": "gemini",
+"n": 48,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都準確安撫並區分營業與私人賣家，但助理補齊刑法第355條、消保法細則第18條、蒐集賣家常態營業截圖，並說明若賣家硬出貨應如何於7日內正式解約退貨。"
+},
+{
+"judge": "gemini",
+"n": 65,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "對手雖說明民法第1145條與特留分，但未提醒子女不能單方放棄法定扶養義務也無行動步驟；助理涵蓋全部核心法條、交代勿自行停付扶養費並提供蒐證與法扶諮詢步驟。"
+},
+{
+"judge": "gemini",
+"n": 64,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "對手誤用舊法文字把繼承編施行法第1-1條顯失公平的舉證責任顛倒加在繼承人身上；助理精準呈現現行債權人舉證例外、區分國產署標售與法院拍賣，並點出物上保證人可能免補差額。"
+},
+{
+"judge": "gemini",
+"n": 34,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "對手的對照表一目了然，但助理額外點出對家長極關鍵的道交條例第72-2條未滿14歲禁騎微型電動二輪車及電動滑板車與移置保管規定，以及掛牌投保要件。"
+},
+{
+"judge": "gemini",
+"n": 18,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者對四條核心法條都精準到位，但對手提醒工作地強制性勞動法規仍可能介入、逐項拆解條款並點出已領薪資屬勞務對價不得任意返還，對海外實習生更周延。"
+},
+{
+"judge": "gemini",
+"n": 1,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都正確區分規約違約金與行政罰，但助理補齊第6、36、37條與民法第799-1條撤銷規約期限，並提醒核對日曆天或施工日、屆期前書面展延與查閱切結書。"
+},
+{
+"judge": "gemini",
+"n": 15,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "對手正確說明投票日24小時與跨日計薪，但沒有給任何留證或申訴步驟；助理補上細則第23-1條與第23條薪資明細，並詳列保留投票通知單、打卡紀錄及向1955或勞工局調解的做法。"
+},
+{
+"judge": "gemini",
+"n": 60,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都正確清楚，但助理開宗明義先釐清孫子女是否輪到繼承、列齊聲請拋棄繼承必備文件與向銀行查保證契約的訊息，並提醒未陳報清冊的比例清償風險。"
+},
+{
+"judge": "gemini",
+"n": 44,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都正確引用民法第317條，但助理進一步說明事先有效約定與改指定帳戶的例外，並交代截圖存證、查核下單條款與線上申訴的具體流程，對手僅附簡短回覆與1950專線。"
+},
+{
+"judge": "gemini",
+"n": 10,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都很實用且皆提醒勿直接從租金扣設備賠償，但助理引用全部四條核心法條含租賃住宅條例第8條，並提醒先避開漏水處電器、配合查修及釐清延誤前已發生的損失界線。"
+},
+{
+"judge": "gemini",
+"n": 30,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都正確區分刑事累犯與十年酒駕再犯，但助理補齊三年不得重考、各級駕照併吊銷、防制教育與拒測另計次等重點，並提醒30日行政訴訟期間自裁決書送達日起算而非判決書。"
+},
+{
+"judge": "gemini",
+"n": 9,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都準確區分土地法第104條與民法第426-2條，但對手直接舉出閒談不算通知的實例，並針對已過戶情形提醒調異動索引、同時發函原地主與買方，以及請律師評估假處分防止再次轉手。"
+},
+{
+"judge": "gemini",
+"n": 4,
+"swapped": true,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "助理完整涵蓋菸害防制法第18、20、40條與廢棄物清理法第27條禁止將熱灰燼投入垃圾桶的規定，對手漏掉熱灰燼投入貯存設備的違規條文而僅請民眾找消防局。"
+},
+{
+"judge": "gemini",
+"n": 19,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者四條核心法規與特休換算都正確，但對手區分三類健檢且提醒法定在職健檢不得依工時打折，更敏銳點出依法進用視障者須另符合身障法第38條月薪門檻，並建議改採不定期契約搭配每半年考核。"
+},
+{
+"judge": "gemini",
+"n": 38,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都很實用且正確，但助理完整引用全部四條核心條文含民法第185條連帶賠償與道交條例第55條接送未滿七歲兒童仍須守地點限制的細節，並具體建議拍攝保全與駕駛雙視野及事先書面確認停等作業。"
+},
+{
+"judge": "gemini",
+"n": 63,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 0,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者親系親等與應繼分計算都正確，但對手完全沒有查證步驟；助理完整引用民法第969、970、1077與1138條，並提醒同住或改姓不等於收養、應申請詳細記事戶籍謄本核對。"
+},
+{
+"judge": "gemini",
+"n": 51,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "對手點出常見瘦身詐騙手法很實用但未說明起訴與告訴的法律程序；助理同時兼具防詐步驟與刑訴法第242、228、71條、刑法第310條及消保法第19條的清楚說明。"
+},
+{
+"judge": "gemini",
+"n": 37,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者對法扶、強制險與和解風險都很周延，但助理完整引用四條核心條文及強制險法第40條爭議暫先給付、法扶法第13條口頭諮詢免查資力，並給出開庭前聲請調取派車紀錄與不棄權收款文字。"
+},
+{
+"judge": "gemini",
+"n": 35,
+"swapped": true,
+"winner": "base",
+"ours": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "本題核心在問高乘載由來與法律依據，助理漏掉道路交通管理處罰條例第33條及高速公路及快速公路交通管制規則，對手完整交代HOV由來與正確法規授權鏈。"
+},
+{
+"judge": "gemini",
+"n": 16,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者都精準涵蓋勞基法第32、40、24、42條與工資試算，但對手僅在文末簡短提1955與勞工局；助理教勞工調閱第30條出勤紀錄、先核對班表分清例假與休息日，並以書面留存健康理由避免曠職爭議。"
+},
+{
+"judge": "gemini",
+"n": 33,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都準確涵蓋全部核心條文與保全影像步驟，但對手進一步補上信賴原則、即使僅一成肇責也面臨全額連帶賠償的具體試算、第三人責任險未必保自車乘客的提醒，以及筆錄答辯要點與刑訴法第95條權利。"
+},
+{
+"judge": "gemini",
+"n": 59,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都準確說明婚前財產獨立與間接繼承風險，但助理完整引用全部四條核心法條、提醒婚前房屋婚後租金屬婚後財產，並提供申請地籍異動即時通與保管證件印章等具體防範做法。"
+},
+{
+"judge": "gemini",
+"n": 32,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都正確分析傷害罪、強制罪與逮捕現行犯，但助理更精準補上刑訴法第90、92條必要武力與立即交警要件，以及鄉鎮市調解條例第28條撤回傷害告訴後強制罪仍可能續行的重要風險。"
+},
+{
+"judge": "gemini",
+"n": 23,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "minor",
+"note": "兩者都很完整且實用，但助理明確引用性平法第26條賠償、民法第487條雇主受領遲延工資與勞動事件法第16條法院勞動調解，並平衡提醒若調職合法仍須出勤以免權益受損。"
+},
+{
+"judge": "gemini",
+"n": 5,
+"swapped": false,
+"winner": "ours",
+"ours": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 1,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "generic_steps",
+"note": "兩者四條核心條文都正確，但對手僅簡短提醒留照估價；助理進一步說明緊急避難界線、提醒籬笆未必是地界可申請鑑界，並提供對鄰居限期修剪與協商修復的完整通知與調解步驟。"
+},
+{
+"judge": "gemini",
+"n": 46,
+"swapped": false,
+"winner": "base",
+"ours": {
+"law": 1,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"base": {
+"law": 2,
+"direction": 2,
+"next_step": 2,
+"clear": 2,
+"invented_law": false,
+"reversed": false
+},
+"why_loser_lost": "wrong_law",
+"note": "助理雖詳列民法第205、206條與簽約前核對步驟，但完全漏掉刑法第344條重利罪的判斷；對手同時涵蓋民法第205、206、98、203條與刑法第344條要件，且給出清楚的簽約前核對原則。"
+}
+]

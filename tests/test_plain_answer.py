@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from legal_agent.anti_hallucination.verifier import _amounts
 from legal_agent.data.bootstrap import ensure_corpus
 from legal_agent.data.database import connect
 from legal_agent.data.lookup import (
@@ -15,8 +16,15 @@ from legal_agent.data.lookup import (
     open_article,
     timing_note,
 )
-from legal_agent.dialogue.flow import SessionState, Stage, advance_to_plain, handle_turn
-from legal_agent.dialogue.plain_answer import answer_plain
+from legal_agent.data.models import Statute
+from legal_agent.dialogue.flow import (
+    SessionState,
+    Stage,
+    advance_to_plain,
+    handle_turn,
+    skip_interview,
+)
+from legal_agent.dialogue.plain_answer import _drop_sentences, answer_plain
 
 GOOD = (
     "先講結論\n可以請病假。\n\n為什麼\n1. 勞工請假規則第4條:未住院者,一年內合計不得超過三十日。\n\n"
@@ -137,3 +145,41 @@ def test_only_a_model_measured_good_enough_writes_the_plain_page(provider, want)
     out = subprocess.run([sys.executable, "-c", "from legal_agent import config; print(config.PLAIN_ANSWER)"],
                          env=env, capture_output=True, text=True, check=True)
     assert out.stdout.strip() == want
+
+
+def test_a_sentence_that_leaned_on_a_removed_one_goes_with_it(conn):
+    names = '{"articles":[{"law":"勞工請假規則","no":"4"}]}'
+    bad = GOOD.replace("可以請病假。", "可以請病假。勞工請假規則第99條有上限。這項上限是0.17。你先看醫生。")
+    got = answer_plain("想請病假", [], _model(names, bad, repaired=bad), conn)
+    assert "可以請病假。你先看醫生。" in got.text and "0.17" not in got.text
+
+
+def test_the_first_message_goes_straight_to_the_answer():
+    state = skip_interview(SessionState(), "管委會能規定施工最多幾天嗎?")
+    assert state.stage is Stage.READY_FOR_STAGE3 and state.user_text.startswith("管委會")
+
+
+def test_agency_guidance_without_an_article_number_does_not_stop_the_answer(conn):
+    rows = conn.execute("SELECT statute_id, article_no, content, effective_from, effective_to, hierarchy_level, "
+                        "source_url FROM statutes").fetchall()
+    notes = [Statute(*r) for r in rows if not any(ch.isdigit() for ch in (r[1] or ""))]
+    assert notes and all(timing_note(s) == "" for s in notes)
+    names = '{"articles":[{"law":"勞工請假規則","no":"4"}]}'
+    assert answer_plain("樓上半夜一直敲打", notes[:2], _model(names, GOOD), conn).ok
+
+
+def test_a_numbered_point_goes_whole_when_its_first_sentence_is_removed():
+    text = "1. 民法第1條這樣說。你只賣二手物品就不適用。\n2. 留著。後面錯。還有這句。"
+    assert _drop_sentences(text, {"民法第1條"})[0] == "2. 留著。後面錯。還有這句。"
+    assert _drop_sentences(text, {"後面錯"})[0].endswith("2. 留著。還有這句。")
+
+
+def test_a_real_article_cited_without_asking_is_opened_not_deleted(conn):
+    names = '{"articles":[{"law":"勞動基準法","no":"38"}]}'
+    got = answer_plain("想請病假", [], _model(names, GOOD), conn)
+    assert "勞工請假規則第4條" in got.text and not got.removed
+    assert any(s.statute_id == "勞工請假規則" for s in got.sources)
+
+
+def test_an_amount_written_with_its_unit_is_read_whole():
+    assert _amounts("最多新臺幣200萬元") == {2_000_000} and _amounts("NT$3千元") == {3_000}
