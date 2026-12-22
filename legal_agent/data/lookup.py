@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
+from datetime import date
 from functools import lru_cache
 
 from legal_agent import config
 from legal_agent.data.models import Statute
 
 LOOKUP_FILE = "lookup_laws_v1.json"
+AMENDMENTS_FILE = "amendments_v1.json"
 
 _ALIASES = {
     "刑法": "中華民國刑法", "勞基法": "勞動基準法", "消保法": "消費者保護法", "個資法": "個人資料保護法",
@@ -31,6 +34,42 @@ _ARTICLE = re.compile(r"(\d+)\s*(?:條)?\s*(?:之|-|－)?\s*(\d+)?")
 def lookup_laws() -> dict:
     path = config.CORPUS_DIR / LOOKUP_FILE
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+@lru_cache(maxsize=1)
+def amendments() -> dict:
+    """Articles amended after the corpus was built (official download of
+    2026-12-22), with the day each new text takes effect; None = not set yet."""
+    path = config.CORPUS_DIR / AMENDMENTS_FILE
+    rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    return {(r["statute_id"], r["article_no"]): r for r in rows}
+
+
+def as_in_force(statute: Statute, today: date | None = None) -> Statute:
+    """The article with its amended text once that is in force; unchanged before."""
+    row = amendments().get((statute.statute_id, statute.article_no))
+    if not row or not row["in_force_from"] or statute.effective_to is not None:
+        return statute
+    if date.fromisoformat(row["in_force_from"]) > (today or date.today()):
+        return statute
+    return replace(statute, content=row["content"], effective_from=row["in_force_from"])
+
+
+def timing_note(statute: Statute, today: date | None = None) -> str:
+    """What a reader must know about WHEN this text applies; '' when nothing."""
+    row = amendments().get((statute.statute_id, statute.article_no))
+    if row:
+        start = row["in_force_from"]
+        if start and date.fromisoformat(start) <= (today or date.today()):
+            return f"施行日期:{row['note']}。"
+        return f"上面是現在有效的條文。已經修正但還沒施行的新條文({row['note']}):{row['content']}"
+    note = lookup_laws().get(statute.statute_id, {}).get("note", "")
+    number = statute.article_no.strip("第條")
+    spans = re.findall(r"(\d+(?:-\d+)?)(?:～(\d+(?:-\d+)?))?", note)
+    base = float(number.replace("-", "."))
+    if any(number == a or (b and float(a.replace("-", ".")) <= base <= float(b.replace("-", "."))) for a, b in spans):
+        return f"施行日期註記:{note}"
+    return ""
 
 
 def canonical_law(name: str) -> str:
@@ -57,7 +96,7 @@ def open_article(law: str, number: str, conn) -> Statute | None:
         (law, article),
     ).fetchone()
     if row:
-        return Statute(*row)
+        return as_in_force(Statute(*row))
     entry = lookup_laws().get(law)
     if not entry or article not in entry["articles"]:
         return None

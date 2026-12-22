@@ -18,11 +18,12 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from functools import lru_cache
 
 from legal_agent import config
 from legal_agent.anti_hallucination import verifier
-from legal_agent.data.lookup import open_article
+from legal_agent.data.lookup import as_in_force, open_article, timing_note
 from legal_agent.data.models import Statute
 
 MAX_NAMED = 10
@@ -72,6 +73,7 @@ ANSWER_PROMPT = """你在幫一個沒有法律背景的臺灣人看懂自己的�
 
 【規矩】
 - 條號只能寫下面列出的;沒列出的條號、判決字號、函釋字號一律不寫。條文沒有寫的金額、天數、罰則,不要說成是條文規定的。
+- 條文後面有括號的施行日期註記時,先對照今天的日期:還沒施行的規定不要說成現在的規定;會影響他的,說明什麼時候開始適用。
 - 條文裡有和他有關的期限,一定要講,照條文的數字寫。
 - 下面的條文和問題無關的,不要提。
 - 寫「告訴乃論」「非告訴乃論」「公訴」之前,先在條文裡找到依據;找不到就不要寫。
@@ -166,7 +168,11 @@ def name_articles(question: str, llm: Callable[[str], str], conn) -> tuple[list[
 
 
 def _render(sources: list[Statute]) -> str:
-    return "\n\n".join(f"【{s.statute_id}{s.article_no}】\n{s.content}" for s in sources)
+    blocks = []
+    for s in sources:
+        note = timing_note(s)
+        blocks.append(f"【{s.statute_id}{s.article_no}】\n{s.content}" + (f"\n({note})" if note else ""))
+    return f"(今天是 {date.today().isoformat()})\n\n" + "\n\n".join(blocks)
 
 
 def _flagged(answer: str, sources: list[Statute], conn) -> tuple[list, list]:
@@ -223,7 +229,7 @@ def answer_plain(question: str, retrieved: list[Statute], llm: Callable[[str], s
         have = {(s.statute_id, s.article_no) for s in named}
         named += [s for s in more if (s.statute_id, s.article_no) not in have]
         missing += absent
-    sources = {(s.statute_id, s.article_no): s for s in [*named, *retrieved]}
+    sources = {(s.statute_id, s.article_no): s for s in [*named, *map(as_in_force, retrieved)]}
     chosen = list(sources.values())[:MAX_SOURCES]
     articles = _render(chosen)
     text = _tidy(llm(ANSWER_PROMPT.format(articles=articles, question=question)))

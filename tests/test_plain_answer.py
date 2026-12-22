@@ -1,11 +1,20 @@
 """The answer the page opens with: the model may propose law, only code admits it."""
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
 from legal_agent.data.bootstrap import ensure_corpus
 from legal_agent.data.database import connect
-from legal_agent.data.lookup import canonical_article, lookup_laws, open_article
+from legal_agent.data.lookup import (
+    amendments,
+    as_in_force,
+    canonical_article,
+    lookup_laws,
+    open_article,
+    timing_note,
+)
 from legal_agent.dialogue.flow import SessionState, Stage, advance_to_plain, handle_turn
 from legal_agent.dialogue.plain_answer import answer_plain
 
@@ -95,3 +104,23 @@ def test_a_real_article_named_in_book_marks_is_kept(conn):
     names = '{"articles":[{"law":"勞工請假規則","no":"4"}]}'
     got = answer_plain("想請病假", [], _model(names, GOOD.replace("勞工請假規則第4條", "《勞工請假規則》第4條")), conn)
     assert "勞工請假規則第4條" in got.text and not got.removed
+
+
+def test_an_amended_article_changes_on_the_day_it_takes_effect(conn):
+    old = conn.execute("SELECT content FROM statutes WHERE statute_id='民法' AND article_no='第1223條'").fetchone()[0]
+    now = open_article("民法", "1223", conn)
+    before, after = as_in_force(now, date(2027, 2, 16)), as_in_force(now, date(2027, 2, 17))
+    assert "兄弟姊妹" in old and before.content == now.content
+    assert "兄弟姊妹" not in after.content and after.effective_from == "2027-02-17"
+
+
+def test_an_amendment_without_a_date_is_shown_as_not_yet_in_force(conn):
+    leave = open_article("性別平等工作法", "15", conn)
+    assert "產假八星期" in leave.content
+    assert "還沒施行" in timing_note(leave) and "十四星期" in timing_note(leave)
+    assert timing_note(open_article("性別平等工作法", "14", conn)) == ""
+
+
+def test_every_amended_article_is_one_the_corpus_holds(conn):
+    for law, article in amendments():
+        assert conn.execute("SELECT 1 FROM statutes WHERE statute_id=? AND article_no=?", (law, article)).fetchone()

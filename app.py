@@ -24,6 +24,7 @@ HF Spaces:  live at huggingface.co/spaces/NoirOAO/legal-agent-demo. Deploying is
 """
 from __future__ import annotations
 
+import os
 import re
 import threading
 from html import escape
@@ -417,7 +418,9 @@ def _sections_html(result) -> str:
 
 # ── 法律諮詢(clinic flow;Stages 1–2 rule-based, retrieval fires once) ───────
 def _fresh_chat() -> list[dict]:
-    return [{"role": "assistant", "content": GREETING}]
+    where = ("\n\n回答由你自己的 ChatGPT 帳號產生,你寫的內容會送到 OpenAI;一題約 2 到 3 分鐘。"
+             if _codex_ready() else "")
+    return [{"role": "assistant", "content": GREETING + where}]
 
 
 def _stub_llm(_prompt: str, why: str = "未連接語言模型,不產生推論。啟動本機 Ollama 後重新諮詢,可取得此段分析。") -> str:
@@ -836,6 +839,7 @@ with gr.Blocks(title="Legal Agent") as demo:
 
 if __name__ == "__main__":
     demo.launch(
+        inbrowser=bool(os.environ.get("LEGAL_AGENT_OPEN_BROWSER")),
         theme=gr.themes.Monochrome(font=FONT_STACK).set(
             button_primary_background_fill="#3a5f8a",
             button_primary_background_fill_hover="#4a72a3",
