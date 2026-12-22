@@ -40,7 +40,7 @@ python app.py
 有付費 ChatGPT 的人可以得到好很多的答案：裝好並登入
 [Codex CLI](https://github.com/openai/codex)，Windows 上直接點兩下 `start-with-chatgpt.cmd`；
 其他系統用 `LEGAL_AGENT_PROVIDER=codex python app.py`。你寫的內容會送到 OpenAI。
-在 20 題真人問過的問題上，兩個不知情的評審分別有 13 題和 16 題選它，而不選直接問同一個模型
+在 50 題真人問過的問題上，兩個不知情的模型評審分別有 27 題和 40 題選它，而不選直接問同一個模型
 （[比較方法和全部結果](evals/realq/RESULTS.md)）。
 
 **答錯了？** 用[回報表單](https://github.com/0Smallcat0/legal-agent/issues/new?template=wrong-answer.yml)
