@@ -1,0 +1,160 @@
+"""The answer a person reads first: where they stand, why, what to do next.
+
+evals/realq scores the page, not the retrieval, and two things lost readers
+there: the law that decides the question was often outside the searched corpus,
+and the answer sat under statutes and headings. So:
+
+1. the model NAMES the articles it thinks decide the question; code opens each
+   one in the official text (data/lookup.py) and drops what does not exist;
+2. the model answers from those texts plus the retrieved ones, plainly;
+3. the citation check runs over the answer. A flagged citation is sent back once
+   with the reason; a line that still carries one is taken out, never shown.
+
+The model proposes, code decides what it may cite.
+"""
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from legal_agent.anti_hallucination import verifier
+from legal_agent.data.lookup import open_article
+from legal_agent.data.models import Statute
+
+MAX_NAMED = 8
+MAX_SOURCES = 12
+
+NAME_PROMPT = """你是熟悉臺灣現行法律的助理。讀下面這個人的問題,列出「決定答案」的條文,最多 8 條,最關鍵的放最前面。
+- 先想清楚他一共問了幾件事,每一件都要有對應的條文。
+- 有特別法就列特別法(例如勞動、租賃住宅、消費、道路交通、請假、移民、兩岸關係、債務清理),再列民法、刑法的一般規定。
+- 牽涉時效、期限、程序(告訴期間、起訴、調解、強制執行)時,把那一條也列進來。
+- 法規名稱寫官方全名,條號寫阿拉伯數字,例如 15-1。
+只輸出 JSON:{{"articles":[{{"law":"民法","no":"184"}}]}}
+
+問題:
+{question}
+"""
+
+ANSWER_PROMPT = """你在幫一個沒有法律背景的臺灣人看懂自己的處境。下面是他的問題,以及從全國法規資料庫逐字取出的條文。
+
+【怎麼想(不要寫出來)】
+- 他是哪一方?對他有利的是什麼、不利的是什麼?寫完再核對一次,不要把有利說成不利,也不要把不利說成有利。
+- 他一共問了幾件事?每一件都要答到。
+- 逐條讀條文的要件、但書和例外,再對他說的事實。他沒說、但會改變結論的事,放進最後一段。
+
+【怎麼寫】用臺灣的繁體中文、白話、完整的短句,對著「你」說。不用粗體、表格、英文。照這四段,段落標題照抄:
+先講結論
+(2 到 5 句。第一句就回答他問的事:可以、不可以、多半可以、要看哪一件事。問了幾件就依序答幾件。不要用「視情況而定」代替答案。)
+為什麼
+(2 到 4 點,每點一到三句:條文怎麼規定,套到你的情況是什麼意思。寫出法規全名和條號,例如「民法第432條」。)
+現在怎麼做
+(3 到 5 步,用 1. 2. 3. 編號,從今天就能做、最省錢的開始。寫明找哪個單位、帶什麼、開口怎麼說。對方是可以談的人時,給一段可以直接傳給對方的話,60 到 120 字。)
+什麼情況會不一樣
+(1 到 3 點:哪個事實會讓結論翻過來。)
+
+【規矩】
+- 只引用下面列出的條文;沒列出的法條、判決字號、函釋字號一律不寫。條文沒有寫的金額、天數、罰則,不要說成是條文規定的。
+- 條文裡有和他有關的期限,一定要講,照條文的數字寫。
+- 下面的條文和問題無關的,不要提。
+- 條文真的不能回答的部分,直接說這一點條文沒有寫,要問哪個單位;其他部分照樣回答。
+- 對他不利的結果要老實講。不替他保證會贏。
+- 有自傷或傷人的念頭時,第一段先請他打 1925 安心專線或 110,再回答法律問題。
+- 全文 450 到 850 字。
+
+===== 條文(逐字) =====
+{articles}
+
+===== 他的問題 =====
+{question}
+"""
+
+REPAIR_PROMPT = """下面這份回答有幾處引用沒有通過查核。只改有問題的句子:改成條文真正的內容,或把那個引用拿掉。其他字句、四段標題和編號都照原樣保留,輸出改好的全文。
+
+===== 沒通過的地方 =====
+{problems}
+
+===== 可以引用的條文(逐字) =====
+{articles}
+
+===== 原本的回答 =====
+{answer}
+"""
+
+HEADINGS = ("先講結論", "為什麼", "現在怎麼做", "什麼情況會不一樣")
+
+
+@dataclass
+class PlainAnswer:
+    text: str
+    sources: list[Statute]
+    verifications: list = field(default_factory=list)
+    named: list[str] = field(default_factory=list)      # what the model asked for and code found
+    not_found: list[str] = field(default_factory=list)  # asked for, does not exist here
+    removed: list[str] = field(default_factory=list)    # lines taken out by the check
+
+    @property
+    def ok(self) -> bool:
+        return all(h in self.text for h in HEADINGS[:3])
+
+
+def name_articles(question: str, llm: Callable[[str], str], conn) -> tuple[list[Statute], list[str]]:
+    raw = llm(NAME_PROMPT.format(question=question)) or ""
+    match = re.search(r"\{.*\}", raw, re.S)
+    try:
+        wanted = json.loads(match.group(0))["articles"] if match else []
+    except (ValueError, KeyError, TypeError):
+        wanted = []
+    found: dict[tuple[str, str], Statute] = {}
+    missing = []
+    for item in wanted[:MAX_NAMED]:
+        if not isinstance(item, dict):
+            continue
+        law, no = str(item.get("law", "")), str(item.get("no", ""))
+        statute = open_article(law, no, conn)
+        if statute is None:
+            missing.append(f"{law}{no}")
+        else:
+            found[(statute.statute_id, statute.article_no)] = statute
+    return list(found.values()), missing
+
+
+def _render(sources: list[Statute]) -> str:
+    return "\n\n".join(f"【{s.statute_id}{s.article_no}】\n{s.content}" for s in sources)
+
+
+def _flagged(answer: str, sources: list[Statute], conn) -> tuple[list, list]:
+    found = verifier.verify_answer(answer, sources, corpus_conn=conn)
+    return found, [v for v in found if v.flagged or not v.exists]
+
+
+def _tidy(text: str) -> str:
+    text = re.sub(r"\*\*|__|^[ \t]*#{1,6}[ \t]*", "", text or "", flags=re.M)
+    text = re.sub(rf"^[ \t]*【?({'|'.join(HEADINGS)})】?[ \t]*[:：]?[ \t]*$", r"\1", text, flags=re.M)
+    at = text.find(HEADINGS[0])
+    return re.sub(r"\n{3,}", "\n\n", text[at:] if at > 0 else text).strip()
+
+
+def answer_plain(question: str, retrieved: list[Statute], llm: Callable[[str], str], conn) -> PlainAnswer:
+    named, missing = name_articles(question, llm, conn)
+    sources = {(s.statute_id, s.article_no): s for s in [*named, *retrieved]}
+    chosen = list(sources.values())[:MAX_SOURCES]
+    articles = _render(chosen)
+    text = _tidy(llm(ANSWER_PROMPT.format(articles=articles, question=question)))
+    found, bad = _flagged(text, chosen, conn)
+    if bad:
+        problems = "\n".join(f"- {v.citation.raw}:{v.reason}" for v in bad)
+        fixed = _tidy(llm(REPAIR_PROMPT.format(problems=problems, articles=articles, answer=text)))
+        if all(h in fixed for h in HEADINGS[:3]):
+            text = fixed
+            found, bad = _flagged(text, chosen, conn)
+    removed = []
+    if bad:
+        raws = {v.citation.raw for v in bad}
+        kept = []
+        for line in text.split("\n"):
+            (removed if any(r in line for r in raws) else kept).append(line)
+        text = "\n".join(kept).strip()
+        found, _ = _flagged(text, chosen, conn)
+    return PlainAnswer(text, chosen, found, [s.statute_id + s.article_no for s in named], missing, removed)

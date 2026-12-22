@@ -39,6 +39,7 @@ from legal_agent.data.statute_text import mark_provisos
 from legal_agent.dialogue.flow import (
     SessionState,
     Stage,
+    advance_to_plain,
     advance_to_stage3,
     handle_turn,
     handle_turn_smart,
@@ -193,6 +194,10 @@ CSS = """
 h4.blockhead {margin:16px 0 2px; font-size:var(--fs-title); font-weight:600; color:var(--body-text-color)}
 
 /* empty state shown in the result column before the first consultation */
+details.fold {border:1px solid var(--border-color-primary); border-radius:6px; padding:10px 14px; margin:8px 0;
+  font-size:var(--fs-body)}
+details.fold summary {cursor:pointer; font-weight:600}
+details.fold p {white-space:pre-wrap}
 .empty-state {border:1px dashed var(--border-color-primary); border-radius:8px;
   padding:22px 18px; color:var(--muted); font-size:var(--fs-body); line-height:1.9}
 .empty-state b {display:block; color:var(--body-text-color); font-weight:600;
@@ -488,7 +493,50 @@ def _assumptions_html(result) -> str:
     return f'<div class="note">{escape(text)}</div>'
 
 
+_FOUR_PARTS = ("先講結論", "為什麼", "現在怎麼做", "什麼情況會不一樣")
+
+
+def _plain_result_html(result) -> str:
+    """The page when a model answered: the answer first, everything that backs
+    it one click away. Nothing is dropped, only folded."""
+    plain = result.plain
+    blocks, title, lines = [], "", []
+    for line in [*plain.text.split("\n"), None]:
+        if line is None or line.strip() in _FOUR_PARTS:
+            body = "\n".join(lines).strip()
+            if body:
+                cls = "primary" if title == _FOUR_PARTS[0] else ""
+                blocks.append(f'<div class="seccard {cls}"><div class="t">{escape(title)}</div>'
+                              f'<div class="b">{escape(body)}</div></div>')
+            title, lines = (line or "").strip(), []
+        else:
+            lines.append(line)
+    cited = {(v.citation.statute_id, v.citation.article_no) for v in plain.verifications}
+    used = [s for s in plain.sources if (s.statute_id, s.article_no) in cited]
+    n = len(used)
+    blocks.append(f'<div class="note">上面引用的 {n} 條條文都從全國法規資料庫的官方條文逐條核對過。'
+                  '這是參考,不是律師意見。</div>')
+    if used:
+        rows = "".join(
+            f"<p><b>{escape(s.statute_id + s.article_no)}</b><br>{escape(s.content)}</p>" for s in used)
+        blocks.append(f'<details class="fold"><summary>看這 {n} 條的原文</summary>{rows}</details>')
+    refs = getattr(result.stage3, "related_judgments", ())
+    if refs:
+        from legal_agent.data.judgment_text import format_awards
+
+        rows = "".join(
+            f"<p>{escape(r.cite or r.jid)}({escape(r.case_type or '案由不明')})"
+            + (f" {escape(format_awards(r.awards))}" if format_awards(r.awards) else "") + "</p>"
+            for r in refs)
+        blocks.append(f'<details class="fold"><summary>引用相同條文的法院判決</summary>{rows}</details>')
+    blocks.append('<details class="fold"><summary>所有處理管道和存證信函範本</summary>'
+                  f'<div class="ladder">{escape(_clean_ladder(result.solution_text))}</div></details>')
+    return "".join(blocks)
+
+
 def _consult_result_html(result) -> str:
+    if getattr(result, "plain", None) is not None:
+        return _plain_result_html(result)
     if result.honesty_tier == "insufficient":
         return (
             _assumptions_html(result)
@@ -567,7 +615,10 @@ def consult_step(message: str, history: list[dict], state: SessionState):
     llm = _analysis_llm()
     conn = connect(config.DB_PATH)
     try:
-        result = advance_to_stage3(state, llm=llm, conn=conn)
+        if llm is _stub_llm:
+            result = advance_to_stage3(state, llm=llm, conn=conn)
+        else:
+            result = advance_to_plain(state, llm=llm, conn=conn)
     finally:
         conn.close()
     history.append({"role": "assistant", "content": "診斷完成,結果見右側。按「重新開始」可諮詢下一件。"})
