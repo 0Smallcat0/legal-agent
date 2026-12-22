@@ -124,3 +124,16 @@ def test_an_amendment_without_a_date_is_shown_as_not_yet_in_force(conn):
 def test_every_amended_article_is_one_the_corpus_holds(conn):
     for law, article in amendments():
         assert conn.execute("SELECT 1 FROM statutes WHERE statute_id=? AND article_no=?", (law, article)).fetchone()
+
+
+@pytest.mark.parametrize("provider,want", [("codex", "True"), ("ollama", "False"), ("hf", "False")])
+def test_only_a_model_measured_good_enough_writes_the_plain_page(provider, want):
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "LEGAL_AGENT_PROVIDER": provider}
+    env.pop("LEGAL_AGENT_PLAIN_ANSWER", None)
+    out = subprocess.run([sys.executable, "-c", "from legal_agent import config; print(config.PLAIN_ANSWER)"],
+                         env=env, capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == want

@@ -628,7 +628,7 @@ def consult_step(message: str, history: list[dict], state: SessionState):
     llm = _analysis_llm()
     conn = connect(config.DB_PATH)
     try:
-        if llm is _stub_llm:
+        if llm is _stub_llm or not config.PLAIN_ANSWER:
             result = advance_to_stage3(state, llm=llm, conn=conn)
         else:
             result = advance_to_plain(state, llm=llm, conn=conn)
