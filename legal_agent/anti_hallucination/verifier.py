@@ -199,7 +199,8 @@ _HEADINGS_AFTER_LAW = (PRACTICE_HEADING, ANALYSIS_HEADING)
 _YUAN_RE = re.compile(
     r"([0-9０-９,，零〇一二三四五六七八九十百千萬億兩" + _CN_UPPER + r"]+)\s*元"
 )
-_CURRENCY_RE = re.compile(r"(?:新臺幣|新台幣|NT\$|NTD|＄|\$)\s*([0-9０-９,，]+)")
+# The unit belongs to the figure: without it a correct 「新臺幣200萬元」 read as 200.
+_CURRENCY_RE = re.compile(r"(?:新臺幣|新台幣|NT\$|NTD|＄|\$)\s*([0-9０-９,，]+[千百]?[萬億]?)")
 # Suffix-form direction word bound to an amount (「六千元以下」). Only the
 # suffix form is checked — prefix forms (逾/未滿 X 元) are rarer and riskier
 # to attribute, and a conservative pass must never flag a good answer.

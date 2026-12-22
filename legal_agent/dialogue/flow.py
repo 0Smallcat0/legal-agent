@@ -64,6 +64,7 @@ class SessionState:
     # way round. None is a real value and renders as an UNCONFIRMED assumption.
     stance: str | None = None
     asked_stance: bool = False
+    last_answer: str = ""          # what the page showed last, for a follow-up
 
 
 @dataclass
@@ -398,7 +399,19 @@ def case_text(state: SessionState) -> str:
     return "\n".join(lines)
 
 
-def advance_to_plain(state: SessionState, llm, as_of_date=None, conn=None) -> PipelineResult:
+def skip_interview(state: SessionState, message: str) -> SessionState:
+    """Take the opening and go straight to the answer. A strong model reads the
+    question as it stands; the scripted checklist asked 1 to 3 rounds first, and
+    asked a condo-renovation question at what hour the noise came."""
+    _, state = handle_turn(state, message)
+    for _ in range(8):
+        if state.stage is Stage.READY_FOR_STAGE3:
+            break
+        _, state = handle_turn(state, "請幫我分析")
+    return state
+
+
+def advance_to_plain(state: SessionState, llm, as_of_date=None, conn=None, followup: str = "") -> PipelineResult:
     """Stage 3/4 as before (retrieval, tier, ladder), with the plain answer on top.
 
     The three-section text is not generated here: its model call would cost the
@@ -409,7 +422,8 @@ def advance_to_plain(state: SessionState, llm, as_of_date=None, conn=None) -> Pi
 
     placeholder = "**法律明文**\n(無)\n\n**實務見解**\n(無)\n\n**分析研判**\n(見上方回答)\n"
     result = advance_to_stage3(state, llm=lambda _prompt: placeholder, as_of_date=as_of_date, conn=conn)
-    plain = answer_plain(case_text(state), result.stage3.retrieved, llm, conn)
+    question = case_text(state) + (f"\n\n{followup}" if followup else "")
+    plain = answer_plain(question, result.stage3.retrieved, llm, conn)
     if not (plain.sources and plain.ok):
         return advance_to_stage3(state, llm=llm, as_of_date=as_of_date, conn=conn)
     result.plain = plain

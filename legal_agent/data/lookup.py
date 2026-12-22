@@ -64,10 +64,15 @@ def timing_note(statute: Statute, today: date | None = None) -> str:
             return f"施行日期:{row['note']}。"
         return f"上面是現在有效的條文。已經修正但還沒施行的新條文({row['note']}):{row['content']}"
     note = lookup_laws().get(statute.statute_id, {}).get("note", "")
-    number = statute.article_no.strip("第條")
+    number = (statute.article_no or "").strip("第條")
+    if not note or not re.fullmatch(r"\d+(?:-\d+)?", number):    # agency guidance has no article number
+        return ""
     spans = re.findall(r"(\d+(?:-\d+)?)(?:～(\d+(?:-\d+)?))?", note)
-    base = float(number.replace("-", "."))
-    if any(number == a or (b and float(a.replace("-", ".")) <= base <= float(b.replace("-", "."))) for a, b in spans):
+
+    def order(n: str) -> list[int]:
+        return [int(x) for x in n.split("-")]
+
+    if any(number == a or (b and order(a) <= order(number) <= order(b)) for a, b in spans):
         return f"施行日期註記:{note}"
     return ""
 
