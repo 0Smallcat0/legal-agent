@@ -34,6 +34,10 @@ MAX_NEW_TOKENS = 2048
 # and the longest answer measured, 1,574 tokens (~41 s) — and gives an
 # unauthenticated visitor two answers a day where 90 s gave one.
 GPU_SECONDS = 60
+# The plain answer (dialogue/plain_answer.py) makes a short call first, to name
+# articles; reserving 60 s for it would cost a visitor half his day.
+SHORT_TOKENS = 400
+SHORT_GPU_SECONDS = 20
 
 _LOADED: dict[str, tuple] = {}
 
@@ -112,7 +116,10 @@ def _generate_unguarded(prompt: str, model_id: str, temperature: float, max_new_
 
 
 if spaces is not None:
-    _generate = spaces.GPU(duration=GPU_SECONDS)(_generate)
+    def _gpu_seconds(prompt: str, model_id: str, temperature: float, max_new_tokens: int) -> int:
+        return SHORT_GPU_SECONDS if max_new_tokens <= SHORT_TOKENS else GPU_SECONDS
+
+    _generate = spaces.GPU(duration=_gpu_seconds)(_generate)
 
 
 def hf_llm(
@@ -128,4 +135,5 @@ def hf_llm(
     def llm(prompt: str) -> str:
         return _generate(prompt, model_id, temperature, max_new_tokens)
 
+    llm.short = lambda prompt: _generate(prompt, model_id, temperature, SHORT_TOKENS)
     return llm

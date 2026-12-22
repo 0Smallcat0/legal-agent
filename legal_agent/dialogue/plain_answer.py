@@ -105,7 +105,7 @@ class PlainAnswer:
 
 
 def name_articles(question: str, llm: Callable[[str], str], conn) -> tuple[list[Statute], list[str]]:
-    raw = llm(NAME_PROMPT.format(question=question)) or ""
+    raw = getattr(llm, "short", llm)(NAME_PROMPT.format(question=question)) or ""
     match = re.search(r"\{.*\}", raw, re.S)
     try:
         wanted = json.loads(match.group(0))["articles"] if match else []
