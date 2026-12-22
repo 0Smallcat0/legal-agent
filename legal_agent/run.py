@@ -89,6 +89,13 @@ def build_runtime_llm():
             _die(f"⚠ LEGAL_AGENT_PROVIDER=hf 需要 `pip install .[space]`:{exc}")
         return hf_llm()
 
+    if provider == "codex":
+        from legal_agent.dialogue.codex_llm import codex_llm, codex_path
+
+        if codex_path() is None:
+            _die("⚠ 找不到 codex 指令。請先安裝 Codex CLI 並用 ChatGPT 帳號登入(codex login)。")
+        return codex_llm()
+
     if provider == "anthropic":
         if not config.is_model_configured():
             _die(
@@ -110,7 +117,7 @@ def build_runtime_llm():
             _die(f"⚠ 無法建立 Anthropic 客戶端:{exc}")
 
     _die(
-        f"⚠ 未知的 LLM_PROVIDER:{provider!r}。目前支援:'manual' / 'ollama' / 'hf' / 'anthropic'。"
+        f"⚠ 未知的 LLM_PROVIDER:{provider!r}。目前支援:'manual' / 'ollama' / 'hf' / 'codex' / 'anthropic'。"
         "請設 LEGAL_AGENT_PROVIDER,或改 legal_agent/config.py。"
     )
 

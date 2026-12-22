@@ -410,15 +410,16 @@ def advance_to_plain(state: SessionState, llm, as_of_date=None, conn=None) -> Pi
     placeholder = "**法律明文**\n(無)\n\n**實務見解**\n(無)\n\n**分析研判**\n(見上方回答)\n"
     result = advance_to_stage3(state, llm=lambda _prompt: placeholder, as_of_date=as_of_date, conn=conn)
     plain = answer_plain(case_text(state), result.stage3.retrieved, llm, conn)
-    if plain.sources and plain.ok:
-        result.plain = plain
-        result.answer = plain.text
-        result.verifications = plain.verifications
-        result.flagged_count = sum(1 for v in plain.verifications if v.flagged)
-        cited = {(v.citation.statute_id, v.citation.article_no) for v in plain.verifications
-                 if v.exists and not v.flagged and v.citation.article_no}
-        # No fallback to the whole window here: a judgment beside an answer has
-        # to be about the law that answer uses.
-        used = [s for s in plain.sources if (s.statute_id, s.article_no) in cited]
-        result.stage3.related_judgments = tuple(related_judgments(used, conn=conn)) if used else ()
+    if not (plain.sources and plain.ok):
+        return advance_to_stage3(state, llm=llm, as_of_date=as_of_date, conn=conn)
+    result.plain = plain
+    result.answer = plain.text
+    result.verifications = plain.verifications
+    result.flagged_count = sum(1 for v in plain.verifications if v.flagged)
+    cited = {(v.citation.statute_id, v.citation.article_no) for v in plain.verifications
+             if v.exists and not v.flagged and v.citation.article_no}
+    # No fallback to the whole window here: a judgment beside an answer has
+    # to be about the law that answer uses.
+    used = [s for s in plain.sources if (s.statute_id, s.article_no) in cited]
+    result.stage3.related_judgments = tuple(related_judgments(used, conn=conn)) if used else ()
     return result

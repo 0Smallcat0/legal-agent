@@ -36,6 +36,7 @@ from legal_agent.anti_hallucination.verifier import verify_answer
 from legal_agent.data.bootstrap import ensure_corpus
 from legal_agent.data.database import connect
 from legal_agent.data.statute_text import mark_provisos
+from legal_agent.dialogue.codex_llm import codex_llm, codex_path
 from legal_agent.dialogue.flow import (
     SessionState,
     Stage,
@@ -429,7 +430,7 @@ def _stub_llm(_prompt: str, why: str = "未連接語言模型,不產生推論。
     )
 
 
-def _space_llm(prompt: str) -> str:
+def _space_llm(prompt: str, short: bool = False) -> str:
     """The Space's model, with the no-model page as its failure mode.
 
     ZeroGPU refuses a call when the visitor's daily quota is below the
@@ -437,7 +438,7 @@ def _space_llm(prompt: str) -> str:
     in its queue. Neither is the visitor's problem to debug, and the
     deterministic half of the answer does not need the model."""
     try:
-        return _SPACE_LLM(prompt)
+        return (_SPACE_LLM.short if short else _SPACE_LLM)(prompt)
     except Exception as exc:
         # gr.Error's str() is the repr of its message, quotes included.
         reason = str(getattr(exc, "message", None) or exc)
@@ -449,7 +450,16 @@ def _space_llm(prompt: str) -> str:
         )
 
 
+_space_llm.short = lambda prompt: _space_llm(prompt, short=True)
+
+
+def _codex_ready() -> bool:
+    return config.LLM_PROVIDER == "codex" and codex_path() is not None
+
+
 def _analysis_llm():
+    if _codex_ready():
+        return codex_llm()
     if ollama_available(model=config.OLLAMA_MODEL):
         return ollama_llm()
     if _SPACE_LLM is not None:
@@ -596,7 +606,7 @@ def consult_step(message: str, history: list[dict], state: SessionState):
     # Without one the scripted checklist runs, which keeps this demo working on
     # HF Spaces free CPU with no keys.
     history = [*history, {"role": "user", "content": message}]
-    if ollama_available(model=config.OLLAMA_MODEL):
+    if not _codex_ready() and ollama_available(model=config.OLLAMA_MODEL):
         reply, state = handle_turn_smart(
             state, message, history, ollama_llm(fmt="json"),
         )

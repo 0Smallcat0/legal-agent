@@ -25,10 +25,10 @@ from legal_agent.anti_hallucination import verifier
 from legal_agent.data.lookup import open_article
 from legal_agent.data.models import Statute
 
-MAX_NAMED = 8
-MAX_SOURCES = 12
+MAX_NAMED = 10
+MAX_SOURCES = 18
 
-NAME_PROMPT = """你是熟悉臺灣現行法律的助理。讀下面這個人的問題,列出「決定答案」的條文,最多 8 條,最關鍵的放最前面。
+NAME_PROMPT = """你是熟悉臺灣現行法律的助理。讀下面這個人的問題,列出「決定答案」的條文,最多 10 條,最關鍵的放最前面。
 - 先想清楚他一共問了幾件事,每一件都要有對應的條文。
 - 有特別法就列特別法(例如勞動、租賃住宅、消費、道路交通、請假、移民、兩岸關係、債務清理),再列民法、刑法的一般規定。
 - 牽涉時效、期限、程序(告訴期間、起訴、調解、強制執行)時,把那一條也列進來。
@@ -36,6 +36,20 @@ NAME_PROMPT = """你是熟悉臺灣現行法律的助理。讀下面這個人的
 只輸出 JSON:{{"articles":[{{"law":"民法","no":"184"}}]}}
 
 問題:
+{question}
+"""
+
+MORE_PROMPT = """你是熟悉臺灣現行法律的助理。下面是一個人的問題,和已經打開的條文。還缺哪些條文才能完整回答?最多 6 條。
+- 他問的每一件事,都有條文可以回答嗎?
+- 打開的條文裡有「依第幾條」「準用」「前條」「依某某法規」的,那一條也要看。
+- 舊法時期發生的事,列施行法的條文。
+- 不缺就輸出空的清單。
+只輸出 JSON:{{"articles":[{{"law":"民法","no":"184"}}]}}
+
+===== 已經打開的條文 =====
+{articles}
+
+===== 問題 =====
 {question}
 """
 
@@ -57,14 +71,16 @@ ANSWER_PROMPT = """你在幫一個沒有法律背景的臺灣人看懂自己的�
 (1 到 3 點:哪個事實會讓結論翻過來。)
 
 【規矩】
-- 只引用下面列出的條文;沒列出的法條、判決字號、函釋字號一律不寫。條文沒有寫的金額、天數、罰則,不要說成是條文規定的。
+- 條號只能寫下面列出的;沒列出的條號、判決字號、函釋字號一律不寫。條文沒有寫的金額、天數、罰則,不要說成是條文規定的。
 - 條文裡有和他有關的期限,一定要講,照條文的數字寫。
 - 下面的條文和問題無關的,不要提。
 - 寫「告訴乃論」「非告訴乃論」「公訴」之前,先在條文裡找到依據;找不到就不要寫。
-- 條文真的不能回答的部分,直接說這一點條文沒有寫,要問哪個單位;其他部分照樣回答。
+- 他問的事下面的條文沒有直接規定時,仍然要給他答案:用你確定的法律知識講清楚,但不寫條號,並說要向哪個單位確認。他看不到這份條文清單,不要說「列出的條文沒有寫」「提供的條文」這種話。
+- 條文放寬、限制、例外都要講對:「得」是可以、「應」是必須;兩種做法是「或」就不要叫他兩個都做。
+- 有數字可以算的(金額、時數、天數、期間),替他算出來。
 - 對他不利的結果要老實講。不替他保證會贏。
 - 有自傷或傷人的念頭時,第一段先請他打 1925 安心專線或 110,再回答法律問題。
-- 全文 450 到 850 字。
+- 全文 500 到 1000 字。
 
 ===== 條文(逐字) =====
 {articles}
@@ -82,6 +98,26 @@ REPAIR_PROMPT = """下面這份回答有幾處引用沒有通過查核。只改�
 {articles}
 
 ===== 原本的回答 =====
+{answer}
+"""
+
+REVIEW_PROMPT = """你是資深的臺灣律師,正在校對助理寫給一般人的回答。拿它跟問題和逐字條文核對,有錯就改,然後輸出改好的全文(只輸出全文,不要寫評語)。
+逐項核對:
+1. 他是哪一方、對方是誰、事情的先後,有沒有看錯?有沒有把有利說成不利,或相反?
+2. 他問的每一件事都直接回答了嗎?第一句是不是答案?
+3. 每個條號後面說的內容,跟條文一字一句對得上嗎?但書、例外、要件有沒有漏掉會改變結論的?
+4. 有沒有放了跟問題無關的條文?刪掉。有沒有更該講的規定、期限、計算漏了?補上。
+5. 現在怎麼做:照做會不會害到他(例如錯過期限、自行扣款、承認對自己不利的事)?步驟夠具體嗎?
+6. 白話、短句、好讀。四段標題照原樣保留。條號只能用下面列出的。
+沒有錯的句子照留。全文 500 到 1000 字。
+
+===== 他的問題 =====
+{question}
+
+===== 條文(逐字) =====
+{articles}
+
+===== 助理的回答 =====
 {answer}
 """
 
@@ -104,8 +140,7 @@ class PlainAnswer:
         return all(h in self.text for h in HEADINGS[:3]) and len(head) >= 5
 
 
-def name_articles(question: str, llm: Callable[[str], str], conn) -> tuple[list[Statute], list[str]]:
-    raw = getattr(llm, "short", llm)(NAME_PROMPT.format(question=question)) or ""
+def _open_named(raw: str, conn) -> tuple[list[Statute], list[str]]:
     match = re.search(r"\{.*\}", raw, re.S)
     try:
         wanted = json.loads(match.group(0))["articles"] if match else []
@@ -123,6 +158,11 @@ def name_articles(question: str, llm: Callable[[str], str], conn) -> tuple[list[
         else:
             found[(statute.statute_id, statute.article_no)] = statute
     return list(found.values()), missing
+
+
+def name_articles(question: str, llm: Callable[[str], str], conn) -> tuple[list[Statute], list[str]]:
+    raw = getattr(llm, "short", llm)(NAME_PROMPT.format(question=question)) or ""
+    return _open_named(raw, conn)
 
 
 def _render(sources: list[Statute]) -> str:
@@ -176,10 +216,20 @@ def _tidy(text: str) -> str:
 
 def answer_plain(question: str, retrieved: list[Statute], llm: Callable[[str], str], conn) -> PlainAnswer:
     named, missing = name_articles(question, llm, conn)
+    thorough = getattr(llm, "review", False)    # a backend that can afford two more calls
+    if thorough and named:
+        more, absent = _open_named(llm(MORE_PROMPT.format(articles=_render(named), question=question)) or "", conn)
+        have = {(s.statute_id, s.article_no) for s in named}
+        named += [s for s in more if (s.statute_id, s.article_no) not in have]
+        missing += absent
     sources = {(s.statute_id, s.article_no): s for s in [*named, *retrieved]}
     chosen = list(sources.values())[:MAX_SOURCES]
     articles = _render(chosen)
     text = _tidy(llm(ANSWER_PROMPT.format(articles=articles, question=question)))
+    if thorough:
+        reviewed = _tidy(llm(REVIEW_PROMPT.format(question=question, articles=articles, answer=text)))
+        if all(h in reviewed for h in HEADINGS[:3]):
+            text = reviewed
     found, bad = _flagged(text, chosen, conn)
     english = _stray_english(text)
     if bad or english:

@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 import app  # noqa: E402
 from legal_agent import config  # noqa: E402
 from legal_agent.data.database import connect  # noqa: E402
+from legal_agent.dialogue.codex_llm import codex_llm  # noqa: E402
 from legal_agent.dialogue.flow import (  # noqa: E402
     SessionState,
     Stage,
@@ -63,7 +64,12 @@ def main() -> None:
     if a.split:
         items = [q for q in items if q["split"] == a.split]
     items = items[: a.limit]
-    llm, conn, rows = ollama_llm(timeout=900), connect(config.DB_PATH), []
+    codex = config.LLM_PROVIDER == "codex"
+    llm, conn = codex_llm() if codex else ollama_llm(timeout=900), connect(config.DB_PATH)
+    out = Path(a.out)
+    rows = json.loads(out.read_text(encoding="utf-8")) if out.exists() else []    # resume
+    done = {r["n"] for r in rows}
+    items = [q for q in items if q["n"] not in done]
     for q in items:
         start = time.time()
         r = ask(q["question"], llm, conn, a.old_page)
@@ -77,7 +83,7 @@ def main() -> None:
         })
         print(q["n"], r.honesty_tier, rows[-1]["seconds"], "s", len(rows[-1]["page"]), flush=True)
         Path(a.out).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-    print("model", config.OLLAMA_MODEL, "dense_fallbacks", retriever.dense_fallback_count())
+    print("model", config.CODEX_MODEL if codex else config.OLLAMA_MODEL, "dense_fallbacks", retriever.dense_fallback_count())
 
 
 if __name__ == "__main__":

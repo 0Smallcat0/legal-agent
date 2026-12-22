@@ -63,6 +63,10 @@ LLM_PROVIDER = os.environ.get("LEGAL_AGENT_PROVIDER", "hf" if ON_ZEROGPU else "o
 # gated, so the Space downloads it with no token; Llama 3.1 would need one.
 HF_MODEL = os.environ.get("LEGAL_AGENT_HF_MODEL", "Qwen/Qwen2.5-7B-Instruct")
 
+# Codex CLI backend (used when LLM_PROVIDER = "codex"): runs on the user's own
+# ChatGPT plan; see dialogue/codex_llm.py.
+CODEX_MODEL = os.environ.get("LEGAL_AGENT_CODEX_MODEL", "gpt-6.3-astra")
+
 # Local Ollama backend (used when LLM_PROVIDER = "ollama").
 OLLAMA_HOST = os.environ.get("LEGAL_AGENT_OLLAMA_HOST", "http://localhost:11434")
 # 要更好的繁中可換 qwen3:latest 等.
