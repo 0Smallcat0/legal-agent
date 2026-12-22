@@ -89,3 +89,9 @@ def test_only_the_sentence_with_a_rejected_citation_is_removed(conn):
     bad = GOOD.replace("可以請病假。", "可以請病假。勞工請假規則第99條也這樣說。")
     got = answer_plain("想請病假", [], _model(names, bad, repaired=bad), conn)
     assert "可以請病假。" in got.text and "第99條" not in got.text and got.ok
+
+
+def test_a_real_article_named_in_book_marks_is_kept(conn):
+    names = '{"articles":[{"law":"勞工請假規則","no":"4"}]}'
+    got = answer_plain("想請病假", [], _model(names, GOOD.replace("勞工請假規則第4條", "《勞工請假規則》第4條")), conn)
+    assert "勞工請假規則第4條" in got.text and not got.removed

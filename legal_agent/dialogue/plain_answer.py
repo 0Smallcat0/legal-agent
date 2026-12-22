@@ -208,6 +208,7 @@ def _drop_sentences(text: str, raws: set[str]) -> tuple[str, list[str]]:
 
 def _tidy(text: str) -> str:
     text = (text or "").translate(_simplified())
+    text = re.sub(r"《([^《》]{2,40})》(?=第[\d一二三四五六七八九十百]+)", r"\1", text)   # the check reads the bare name
     text = re.sub(r"\*\*|__|^[ \t]*#{1,6}[ \t]*", "", text, flags=re.M)
     text = re.sub(rf"^[ \t]*【?({'|'.join(HEADINGS)})】?[ \t]*[:：]?[ \t]*$", r"\1", text, flags=re.M)
     at = text.find(HEADINGS[0])
