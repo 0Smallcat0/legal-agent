@@ -238,14 +238,32 @@ def available() -> bool:
     return (config.CORPUS_DIR / "bank_v1.json").exists()
 
 
-def embed(text: str) -> np.ndarray | None:
-    """The visitor's question as a bge-m3 vector, or None when there is no embedder."""
+_READY = threading.Event()
+
+
+def warm_up() -> None:
+    """Start the embedder and build the table, off the request path. Until it is
+    done a question is ranked by its words, so nobody waits for a model to load."""
     from legal_agent.retrieval.dense import embed_texts
 
-    if config.DENSE_RETRIEVAL == "off":
+    bank()
+    embed_texts(["房東不退押金"])
+    _READY.set()
+
+
+@lru_cache(maxsize=256)
+def _embed(text: str) -> np.ndarray:
+    from legal_agent.retrieval.dense import embed_texts
+
+    return embed_texts([text], timeout=20.0)[0]
+
+
+def embed(text: str) -> np.ndarray | None:
+    """The visitor's question as a bge-m3 vector, or None when there is no embedder."""
+    if config.DENSE_RETRIEVAL == "off" or (config.EMBED_BACKEND == "st" and not _READY.is_set()):
         return None
     try:
-        return embed_texts([_WORDS.sub(" ", text).strip()[:1500]], timeout=20.0)[0]
+        return _embed(_WORDS.sub(" ", text).strip()[:1500])
     except Exception as exc:    # no Ollama, no worker: words alone
         print(f"bank: no embedding, ranking by words only ({type(exc).__name__})", flush=True)
         return None

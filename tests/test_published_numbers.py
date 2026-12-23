@@ -69,7 +69,9 @@ def test_every_prose_corpus_count_matches_the_corpus(shipped_conn):
         ("legal_agent/run.py", f"語料為 {statutes} 部民生法規"),
         # the demo: footer disclaimer, 法規檢索 tab
         ("app.py", f"({statutes} 部民生法規、{articles:,} 條現行條文),參考判決取自司法院公開的 {judgments} 篇"),
-        ("app.py", f"資料庫收錄 {statutes} 部民生法規、{articles:,} 條現行條文"),
+        # the search tab counts at run time, from the 18 the assistant reads
+        # plus what lookup.py ships, so only the 18 can rot
+        ("app.py", f"會從 {{{statutes} + len(lookup_laws())}} 部法規裡找出"),
     ]
     wrong = [(name, text) for name, text in expected if text not in _read(name)]
     assert not wrong, (

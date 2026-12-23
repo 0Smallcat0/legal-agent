@@ -26,14 +26,18 @@ except ImportError:
 # The same cap as the Ollama path (ollama_llm.num_predict), so the measured
 # model and the deployed one stop at the same length.
 MAX_NEW_TOKENS = 2048
-# ZeroGPU admits a call against this, not against the time it ends up using: a
-# visitor whose remaining daily quota is below it is refused outright
+# ZeroGPU admits a call against 1.5 times this, not against the time it ends up
+# using: a visitor whose remaining daily quota is below that is refused outright
 # (unauthenticated 2 min/day, free account 5), and a call that runs past it is
 # aborted. Measured on the Space: 593 tokens in 15.6 s from a 2,703-token
-# prompt, 38 tok/s (RESULTS.md §12). 60 s covers the 2,048-token cap (~54 s)
-# and the longest answer measured, 1,574 tokens (~41 s) — and gives an
-# unauthenticated visitor two answers a day where 90 s gave one.
+# prompt, 38 tok/s (RESULTS.md §12). 60 s covers the 2,048-token cap (~54 s),
+# but is admitted against 90 s: ONE long answer a day for a visitor without an
+# account, not two. The page uses the short streamed answer below instead.
 GPU_SECONDS = 60
+# The page's own answer (dialogue/quick.py): 900 tokens are ~24 s, admitted
+# against 60 s, so two or three fit into the 2 minutes.
+STREAM_TOKENS = 900
+STREAM_GPU_SECONDS = 40
 # The plain answer (dialogue/plain_answer.py) makes a short call first, to name
 # articles; reserving 60 s for it would cost a visitor half his day.
 SHORT_TOKENS = 400
@@ -115,11 +119,60 @@ def _generate_unguarded(prompt: str, model_id: str, temperature: float, max_new_
     return tokenizer.decode(new, skip_special_tokens=True)
 
 
+def _stream(prompt: str, model_id: str, temperature: float, max_new_tokens: int):
+    """The text so far, again and again, until the answer is complete."""
+    try:
+        yield from _stream_unguarded(prompt, model_id, temperature, max_new_tokens)
+    except Exception as exc:
+        raise _visible(exc) from exc
+
+
+def _stream_unguarded(prompt: str, model_id: str, temperature: float, max_new_tokens: int):
+    import threading
+
+    import torch
+    from transformers import TextIteratorStreamer
+
+    tokenizer, model = _LOADED[model_id]
+    enc = tokenizer.apply_chat_template(
+        [{"role": "user", "content": prompt}],
+        add_generation_prompt=True, return_dict=True, return_tensors="pt",
+    ).to(model.device)
+    streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
+    failed: list[Exception] = []
+
+    def run() -> None:
+        try:
+            with torch.inference_mode():
+                model.generate(**enc, streamer=streamer, max_new_tokens=max_new_tokens,
+                               do_sample=True, temperature=temperature,
+                               pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id)
+        except Exception as exc:    # or the reader below waits for ever
+            failed.append(exc)
+            streamer.end()
+
+    start, text, shown = time.perf_counter(), "", 0.0
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    for piece in streamer:
+        text += piece
+        if text and time.perf_counter() - shown > .25:
+            shown = time.perf_counter()
+            yield text
+    worker.join()
+    if failed:
+        raise failed[0]
+    print(f"hf_llm: streamed {len(text)} characters in {time.perf_counter() - start:.1f}s "
+          f"(prompt {enc['input_ids'].shape[1]})", flush=True)
+    yield text
+
+
 if spaces is not None:
     def _gpu_seconds(prompt: str, model_id: str, temperature: float, max_new_tokens: int) -> int:
         return SHORT_GPU_SECONDS if max_new_tokens <= SHORT_TOKENS else GPU_SECONDS
 
     _generate = spaces.GPU(duration=_gpu_seconds)(_generate)
+    _stream = spaces.GPU(duration=STREAM_GPU_SECONDS)(_stream)
 
 
 def hf_llm(
@@ -136,4 +189,5 @@ def hf_llm(
         return _generate(prompt, model_id, temperature, max_new_tokens)
 
     llm.short = lambda prompt: _generate(prompt, model_id, temperature, SHORT_TOKENS)
+    llm.stream = lambda prompt: _stream(prompt, model_id, temperature, STREAM_TOKENS)
     return llm
