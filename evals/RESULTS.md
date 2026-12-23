@@ -1886,6 +1886,31 @@ and the prepared answers, which were checked, come first.
 python -m pytest tests/test_question_bank.py tests/test_quick_page.py -q
 ```
 
+## §17 — the model picks, it no longer writes (2026-12-24)
+
+Six of 20 written answers in §16 had something the wrong way round: a condition, a deadline or
+who may do what. A better prompt, a second look by the same model and rules in code each left some of it.
+So the page no longer shows a sentence the model made up. **6,364 situations** have an answer and
+two next steps written beforehand from the article text and read again against the statutes by separate
+readers (`corpus/cards_v1.json`). The model gets the nearest ones and answers with
+numbers; the page shows those word for word, each under the situation it was written for.
+
+Fifty unseen real questions (public question boards, none used for writing or tuning), answers in random order,
+each judged blind by one of three separate Claude Opus judges who could open every article:
+
+| | something the wrong way round | wrong article content | says nothing about the question | who stands where, 0-2 | easy to find one's own answer, 0-2 | better |
+|---|---|---|---|---|---|---|
+| page before: Qwen3.5-9B writes | 29 of 50 | 14 of 50 | 0 of 50 | 1.14 | 1.54 | 16 |
+| **page now**: Qwen3.5-9B picks | **0 of 50** | **0 of 50** | 5 of 50 | **1.46** | 0.82 | **34** |
+
+(With 0 of 50 the true rate is below 6 % at 95 % confidence. The best legal search-and-answer systems
+in [arXiv 2608.14210](https://arxiv.org/abs/2608.14210) are reported wrong in under 10 % of answers; other questions, other judges.)
+
+What it costs: a question nobody wrote a situation for gets the nearest one, and the reader has
+to see whether it fits. That is why the situation stands in bold above every answer. The judges were
+stricter than those of §16 (29 of 50 against 6 of 20 for the same old page), so only the two rows
+here can be compared. The cards were written and read by a language model, not by a lawyer.
+
 ## More
 
 [`HISTORY.md`](HISTORY.md) — how each number was arrived at: the three defect

@@ -8,6 +8,14 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
 
 ### Changed
 
+- **The model no longer writes the answer, it picks it.** 6,364 situations have an answer
+  and two next steps written beforehand and compared with the statutes three times. For a
+  question the model gets the nearest ones and answers with numbers; the page shows those
+  word for word, each under the situation it was written for. On 50 unseen questions, judged blind,
+  answers with something the wrong way round went from 29 to 0 and wrong article content from 14 to 0 (RESULTS §17).
+- The model writes about 90 tokens a question instead of about 381, so a visitor's daily
+  GPU time lasts longer. Without GPU time the page shows the three
+  nearest situations and says that no AI chose them.
 - **The public page works from its first moment.** It is one file now (`web/index.html`)
   instead of Gradio's page of about 130 scripts, whose buttons did nothing until all of
   them had arrived. Measured as a visitor from
