@@ -104,3 +104,27 @@ def test_the_prompt_numbers_the_cards_and_holds_the_question(monkeypatch, shippe
 @pytest.mark.parametrize("text", ["", "選", "選1", "選1:", "問1:"])
 def test_an_unfinished_text_shows_nothing(text):
     assert cards.read(text, CHOICE, MESSAGE).cards == []
+
+
+def test_a_space_can_be_the_full_stop():
+    assert cards.questions("公告被撕下 對方承認了 我去提告了 這樣算犯罪嗎 對方可以不出面嗎") == [
+        "我去提告了,這樣算犯罪嗎", "這樣算犯罪嗎,對方可以不出面嗎"]
+    assert cards.questions("我用 iPhone 15 拍的") == []
+
+
+def test_the_deciding_article_is_shown_under_the_cards():
+    answer = cards.read("問1:房東可以扣我的押金嗎\n選1:[1]\n條1:[4]\n問2:押金多久要還\n選2:[2]\n條2:[4][3]\n", CHOICE, MESSAGE)
+    assert answer.groups == [[A], [B]] and answer.rules == [RULE]
+    assert "決定這件事的規定" in answer.text() and RULE.text in answer.text()
+
+
+def test_without_a_card_the_deciding_article_is_the_answer():
+    answer = cards.read("問1:房東可以扣我的押金嗎\n選1:無\n條1:[4]\n", CHOICE, MESSAGE)
+    assert not answer.cards and answer.rules == [RULE] and not answer.left
+    answer = cards.read("問1:房東可以扣我的押金嗎\n選1:無\n條1:[1]\n", CHOICE, MESSAGE)     # a card is no article
+    assert not answer.cards and not answer.rules
+
+
+def test_an_article_is_not_said_twice():
+    answer = cards.read("選1:[4]\n條1:[4]\n", CHOICE, MESSAGE)
+    assert answer.cards == [RULE] and not answer.rules

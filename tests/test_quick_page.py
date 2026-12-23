@@ -261,3 +261,26 @@ def test_someone_in_danger_reads_the_helpline_first_on_every_page(monkeypatch, e
 def test_no_helpline_without_a_sign_of_danger():
     pages, _ = drive(QUESTION + ",我對他死心了,想死心就好")
     assert not any("1925" in p for p in pages if isinstance(p, str))
+
+
+def test_when_no_card_fits_the_deciding_article_answers(monkeypatch):
+    shown_first(monkeypatch, WALL)
+    real = cards.pool
+    numbers = {}
+
+    def pool(found, latest=""):
+        choice = real(found, latest)
+        numbers["rule"] = next(n for n, card in choice.items() if not card.situation)
+        numbers["text"] = choice[numbers["rule"]].text
+        return choice
+
+    monkeypatch.setattr(cards, "pool", pool)
+
+    class Picks:
+        def pick(self, prompt):
+            yield f"他是誰:房客\n問1:退租後房東不退押金怎麼辦\n選1:無\n條1:[{numbers['rule']}]\n"
+
+    monkeypatch.setattr(app, "_SPACE_LLM", Picks())
+    _, last = drive(QUESTION)
+    first = last[2].split('<div class="seccard')[1]
+    assert "決定這件事的規定" in first and app.escape(numbers["text"]) in first and WALL.text not in last[2]

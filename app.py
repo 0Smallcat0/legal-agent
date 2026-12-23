@@ -883,6 +883,11 @@ def _picked_html(answer, status: str = "", picked: bool = True) -> str:
         names = "、".join(law + no for law, no in card.articles)
         rows.append(f'<b>{escape(card.situation or "相關的規定")}</b><div class="b">{escape(card.text)}'
                     f' <span class="why-ref">({escape(names)})</span></div>')
+    laws = "".join(f'<div class="b">{escape(card.text)} <span class="why-ref">'
+                   f'({escape("、".join(law + no for law, no in card.articles))})</span></div>' for card in answer.rules)
+    if not rows and laws and not status:
+        return _card("決定這件事的規定", laws + '<div class="why-ref">沒有事先寫好、和你一樣的情況。這是 AI 挑出、'
+                     '最能決定你這件事的條文,用白話寫的;原文在下面。</div>', "primary")
     if not rows:
         return _card("你的情況", f'<div class="loading"><span class="spin"></span>{escape(status)}</div>', "primary") if status else ""
     left = "、".join(f"「{q}」" for q in answer.left)
@@ -895,6 +900,8 @@ def _picked_html(answer, status: str = "", picked: bool = True) -> str:
                     + ("AI 只負責挑出和你最像的情況。" if picked else "這幾段是電腦按相近程度找的。")
                     + "粗體字寫的情況和你不一樣時,答案就可能不同。</div>")
     out = _card("和你最像的情況", "".join(rows), "primary")
+    if laws:
+        out += _card("決定這件事的規定", laws)
     if answer.steps and not status:
         out += _card("現在怎麼做", "<ol>" + "".join(f"<li>{escape(x)}</li>" for x in answer.steps) + "</ol>")
     return out
@@ -1006,14 +1013,15 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
                         shown = len(part.cards)
                         yield history, state, far + _picked_html(part, "還在找…") + tail, "", None, None
             except Exception as exc:    # quota, queue, GPU: what is there counts, or the nearest cards do
-                if not cards.read(text, choice, question).cards:
+                part = cards.read(text, choice, question)
+                if not (part.cards or part.rules):
                     if i + 1 < len(writers):
                         print(f"outside model failed, using the own one: {exc!r}", flush=True)
                         continue
                     line = _no_gpu_line(exc)
             answer = cards.read(text, choice, question)
             break
-        picked = bool(answer.cards)
+        picked = bool(answer.cards or answer.rules)
         if not picked:
             answer = cards.nearest(found) if line else cards.Answer([], [])
             line = line or _NOTHING

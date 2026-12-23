@@ -28,11 +28,11 @@ from legal_agent.retrieval import prepared as prepared_mod
 
 DIM, SCALE = 256, 200.0
 WHOLE, PART, PARTS = 24, 8, 3       # cards by the whole message, by each question in it, questions looked at
-RULES = 8                           # plain article sentences behind them, for what no card covers
+RULES = 10                          # plain article sentences: one of them is named as deciding each question
 QUESTIONS, EACH, MOST = 4, 2, 5     # shown: questions answered, cards for each, cards together
 NEAREST = 3                         # shown when no model can pick
 
-PROMPT = """一個沒有法律背景的臺灣人問了下面的問題。你從已經核對過的「卡片」裡,挑出能回答他的。你只挑卡片,不自己寫法律。
+PROMPT = """一個沒有法律背景的臺灣人問了下面的問題。你從已經核對過的「卡片」和「條文說明」裡,挑出能回答他的。你只挑編號,不自己寫法律。
 
 ===== 卡片(編號. 情況 → 答案)=====
 {cards}
@@ -48,13 +48,14 @@ PROMPT = """一個沒有法律背景的臺灣人問了下面的問題。你從�
 
 他是誰:(他在這件事裡是什麼人,對方是什麼人,一個短句)
 問1:(他問的第一件事,一個短句,用他自己的話,用「我」)
-選1:(1 或 2 個編號,最直接回答問1的放第一個,例如 [12][4]。都不能回答就寫「無」)
-問2:(他真的還問了第二件事才寫;選2 同上。最多到 問4)
+選1:(1 或 2 個卡片編號,最直接回答問1的放第一個,例如 [12][4]。都不能回答就寫「無」)
+條1:(1 個條文說明的編號:問1的答案由哪一條決定,例如 [31]。每一條都跟問1無關才寫「無」)
+問2:(他真的還問了第二件事才寫;選2、條2 同上。最多到 問4)
 
 挑的規矩:
 - 先看卡片的「情況」:人、東西、發生的事和他的一樣,或只差不影響答案的細節,才選。用詞像但其實是別種情況、別種身分、或角色相反的,不選。
 - 第二個編號只在它補上第一個沒說的事時才加。說同一件事的只選一個。
-- 有卡片就先選卡片;沒有合適的卡片,才選條文說明。
+- 條文要挑講到他那種情況的條件、期限、例外或金額的那一條,不是挑講大原則的那一條。
 - 問句只寫他真的問的,他沒問的不要加。
 """
 
@@ -71,6 +72,7 @@ class Card:
 class Answer:
     groups: list[list[Card]] = field(default_factory=list)      # one per question of the visitor
     left: list[str] = field(default_factory=list)               # his questions no card answers
+    rules: list[Card] = field(default_factory=list)             # the articles that decide them, in plain words
 
     @property
     def cards(self) -> list[Card]:
@@ -88,6 +90,8 @@ class Answer:
         for card in self.cards:
             lines += [f"● {card.situation or '相關的規定'}",
                       f"{card.text}({'、'.join(law + no for law, no in card.articles)})"]
+        if self.rules:
+            lines += ["決定這件事的規定", *(f"● {card.text}({'、'.join(law + no for law, no in card.articles)})" for card in self.rules)]
         steps = self.steps
         return "\n".join(lines + (["現在怎麼做", *(f"{i}. {s}" for i, s in enumerate(steps, 1))] if steps else []))
 
@@ -143,6 +147,7 @@ _ASKS = re.compile(r"[?？]$|嗎|呢$|怎麼|如何|能不能|可不可以|是�
 def questions(text: str) -> list[str]:
     """The single questions of a long message, each with the sentence before it
     when it is too short to be found alone (「這樣合法嗎?」)."""
+    text = re.sub(r"(?<=[\u4e00-\u9fff])[ \u3000]+(?=[\u4e00-\u9fff])", "\n", text)     # a space as the full stop
     parts = [p.strip() for p in re.findall(r"[^。!！?？\n;；]+[?？]?", text) if p.strip()]
     if len(parts) < 2:
         return []
@@ -180,7 +185,7 @@ def prompt(found, choice: dict[int, Card]) -> str:
         question=found.question)
 
 
-_LINE = re.compile(r"(問|選)\s*(\d)\s*[:：]\s*(.*)")
+_LINE = re.compile(r"(問|選|條)\s*(\d)\s*[:：]\s*(.*)")
 
 
 def _his_words(question: str, message: str) -> bool:
@@ -201,6 +206,7 @@ def read(text: str, choice: dict[int, Card], message: str, done: bool = True) ->
         lines = lines[:-1]
     asked: dict[str, str] = {}
     picks: dict[str, list[int]] = {}
+    rules: dict[str, list[int]] = {}
     for line in lines:
         m = _LINE.match(line.strip())
         if not m:
@@ -208,12 +214,14 @@ def read(text: str, choice: dict[int, Card], message: str, done: bool = True) ->
         if m[1] == "問":
             asked[m[2]] = m[3].strip(" ()（）")
         else:
-            picks.setdefault(m[2], []).extend(int(x) for x in re.findall(r"\[(\d+)\]", m[3]))
+            (picks if m[1] == "選" else rules).setdefault(m[2], []).extend(int(x) for x in re.findall(r"\[(\d+)\]", m[3]))
     answer, seen = Answer(), set()
+    for numbers in rules.values():
+        answer.rules += [choice[n] for n in numbers[:1] if n in choice and not choice[n].situation and choice[n] not in answer.rules]
     for number, wanted in list(picks.items())[:QUESTIONS]:
         have = [n for n in dict.fromkeys(wanted) if n in choice]
         if not have:
-            if _his_words(asked.get(number, ""), message):
+            if not rules.get(number) and _his_words(asked.get(number, ""), message):
                 answer.left.append(asked[number])
             continue
         have = [n for n in have if choice[n].situation] or have
@@ -221,6 +229,7 @@ def read(text: str, choice: dict[int, Card], message: str, done: bool = True) ->
         if new:
             seen.update(new)
             answer.groups.append([choice[n] for n in new])
+    answer.rules = [card for card in answer.rules if card not in answer.cards][:QUESTIONS - 1]
     answer.left = answer.left[:2]
     return answer
 
