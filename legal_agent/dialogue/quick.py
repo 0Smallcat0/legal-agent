@@ -142,7 +142,7 @@ _SAME_HEADING = {"結論": HEADINGS[0], "原因": HEADINGS[1], "怎麼做": HEAD
 
 
 def tidy(text: str) -> str:
-    text = (text or "").translate(_simplified())
+    text = re.sub(r"(?<=[怎什那這多])么", "麼", (text or "").translate(_simplified()))   # 么 alone is also a surname
     for wrong, right in _WORDS.items():
         text = text.replace(wrong, right)
     text = re.sub(r"\*\*|__|^[ \t]*#{1,6}[ \t]*", "", text, flags=re.M)

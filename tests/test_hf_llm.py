@@ -115,3 +115,73 @@ def test_generate_is_one_user_turn_greedy_at_zero_and_returns_only_new_tokens(mo
     assert seen["messages"] == [{"role": "user", "content": "問題"}]
     assert seen["kw"]["do_sample"] is False
     assert seen["kw"]["max_new_tokens"] == hf_llm.MAX_NEW_TOKENS
+
+
+def _streaming(monkeypatch, run):
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    import transformers
+
+    from legal_agent.dialogue import hf_llm
+
+    class Enc(dict):
+        def to(self, device):
+            return self
+
+    class Ids:
+        shape = (1, 3)
+
+    class Tok:
+        pad_token_id, eos_token_id = None, 0
+
+        def apply_chat_template(self, messages, **kw):
+            return Enc(input_ids=Ids())
+
+    class Streamer:
+        def __init__(self, *a, **k):
+            import queue
+            self.q = queue.Queue()
+
+        def end(self):
+            self.q.put(None)
+
+        def __iter__(self):
+            return iter(self.q.get, None)
+
+    class Model:
+        device = "cpu"
+
+        def generate(self, *, streamer, **kw):
+            run(streamer, kw)
+
+    monkeypatch.setattr(transformers, "TextIteratorStreamer", Streamer)
+    monkeypatch.setitem(hf_llm._LOADED, "fake", (Tok(), Model()))
+    monkeypatch.setattr(hf_llm, "preload", lambda model_id=None: None)
+    return hf_llm.hf_llm("fake", temperature=0.2)
+
+
+def test_the_stream_ends_with_the_whole_text_and_stays_inside_its_gpu_time(monkeypatch):
+    from legal_agent.dialogue import hf_llm
+
+    seen = {}
+
+    def run(streamer, kw):
+        seen.update(kw)
+        for piece in ("你", "可以", "要求"):
+            streamer.q.put(piece)
+        streamer.end()
+
+    assert list(_streaming(monkeypatch, run).stream("問"))[-1] == "你可以要求"
+    assert seen["max_new_tokens"] == hf_llm.STREAM_TOKENS
+    # 38 tokens a second measured; twice admitted (1.5 x) within a visitor's 120 s
+    assert hf_llm.STREAM_TOKENS / 38 < hf_llm.STREAM_GPU_SECONDS
+    assert hf_llm.STREAM_GPU_SECONDS * 1.5 * 2 <= 120
+
+
+def test_a_failing_stream_raises_instead_of_hanging(monkeypatch):
+    def run(streamer, kw):
+        streamer.q.put("你")
+        raise RuntimeError("CUDA out of memory")
+
+    with pytest.raises(Exception, match="CUDA out of memory"):
+        list(_streaming(monkeypatch, run).stream("問"))
