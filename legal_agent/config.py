@@ -63,6 +63,8 @@ LLM_PROVIDER = os.environ.get("LEGAL_AGENT_PROVIDER", "hf" if ON_ZEROGPU else "o
 # gated, so the Space downloads it with no token; Llama 3.1 would need one.
 # Chosen by a blind comparison of the page's own answers (evals/RESULTS.md §16).
 HF_MODEL = os.environ.get("LEGAL_AGENT_HF_MODEL", "Qwen/Qwen3.5-9B")
+# Reads every picked card a second time (dialogue/cards.py, `look_again`).
+RERANK_MODEL = os.environ.get("LEGAL_AGENT_RERANK_MODEL", "BAAI/bge-reranker-v2-m3")
 # Loaded instead when HF_MODEL cannot be, so a failed download is not a dead page.
 HF_FALLBACK = "Qwen/Qwen2.5-7B-Instruct"
 

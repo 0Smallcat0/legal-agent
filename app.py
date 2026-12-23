@@ -894,7 +894,8 @@ def _picked_html(answer, status: str = "", picked: bool = True) -> str:
         rows.append('<div class="why-ref">每一段都是事先寫好、拿官方條文核對過的;'
                     + ("AI 只負責挑出和你最像的情況。" if picked else "這幾段是電腦按相近程度找的。")
                     + "粗體字寫的情況和你不一樣時,答案就可能不同。</div>")
-    out = _card("和你最像的情況", "".join(rows), "primary")
+    title = "沒有找到一模一樣的情況,最接近的是" if answer.loose else "和你最像的情況"
+    out = _card(title, "".join(rows), "primary")
     if answer.steps and not status:
         out += _card("現在怎麼做", "<ol>" + "".join(f"<li>{escape(x)}</li>" for x in answer.steps) + "</ol>")
     return out
@@ -988,7 +989,7 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
         articles = _articles_html(found)
         tail = _TAIL + articles + tax + _backing_html(question, found.statutes, conn) + _NOT_ADVICE
         writers = [w for w in (outside.stream if outside.ready() else None, getattr(_SPACE_LLM, "pick", None)) if w]
-        choice = cards.pool(found, message if more else "")
+        choice, wide = cards.pools(found, message if more else "")
         if not writers or not choice:
             answer = cards.nearest(found)
             state.last_answer = answer.text()
@@ -998,9 +999,14 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
         yield history, state, far + _picked_html(cards.Answer(), f"正在比對最接近的情況:{near}…") + tail, "", offers, ""
         answer, line = cards.Answer(), ""
         for i, writer in enumerate(writers):
-            text, shown = "", 0
+            text, shown, scores = "", 0, None
+            own = writer is not outside.stream
+            extra = (question, [f"{card.situation} {card.text}" for card in wide]) if own else ()
             try:
-                for text in writer(cards.prompt(found, choice)):
+                for text in writer(cards.prompt(found, choice), *extra):
+                    if isinstance(text, tuple):         # the second look, after the last word
+                        text, scores = text
+                        break
                     part = cards.read(text, choice, question, done=False)
                     if len(part.cards) > shown:
                         shown = len(part.cards)
@@ -1011,7 +1017,8 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
                         print(f"outside model failed, using the own one: {exc!r}", flush=True)
                         continue
                     line = _no_gpu_line(exc)
-            answer = cards.read(text, choice, question)
+            answer = (cards.look_again(text, choice, question, wide, scores) if scores is not None
+                      else cards.read(text, choice, question))
             break
         picked = bool(answer.cards)
         if not picked:

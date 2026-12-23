@@ -44,6 +44,7 @@ STREAM_GPU_SECONDS = 40
 # so a visitor without an account gets five a day.
 PICK_TOKENS = 260
 PICK_GPU_SECONDS = 15
+RERANK_LENGTH = 512
 # The plain answer (dialogue/plain_answer.py) makes a short call first, to name
 # articles; reserving 60 s for it would cost a visitor half his day.
 SHORT_TOKENS = 400
@@ -74,6 +75,36 @@ def preload(model_id: str | None = None, **from_pretrained) -> tuple:
     model.eval()
     _LOADED[model_id] = (tokenizer, model)
     return _LOADED[model_id]
+
+
+def preload_reranker(model_id: str) -> tuple:
+    """The second look at what was picked (dialogue/cards.py, `look_again`):
+    a cross-encoder, 568M weights, on the same GPU as the model that picks."""
+    import torch
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+    if model_id not in _LOADED:
+        cuda = torch.cuda.is_available()
+        model = AutoModelForSequenceClassification.from_pretrained(model_id, dtype=torch.float16 if cuda else torch.float32)
+        _LOADED[model_id] = (AutoTokenizer.from_pretrained(model_id), (model.to("cuda") if cuda else model).eval())
+    return _LOADED[model_id]
+
+
+def rescore(pairs: list[tuple[str, str]], model_id: str, batch: int = 64) -> list[float]:
+    """0 to 1 for each (question, card)."""
+    import torch
+
+    tokenizer, model = _LOADED[model_id]
+    order = sorted(range(len(pairs)), key=lambda i: len(pairs[i][0]) + len(pairs[i][1]))
+    out = [0.0] * len(pairs)
+    with torch.inference_mode():
+        for start in range(0, len(order), batch):
+            part = order[start:start + batch]
+            enc = tokenizer([pairs[i][0] for i in part], [pairs[i][1] for i in part], padding=True,
+                            truncation=True, max_length=RERANK_LENGTH, return_tensors="pt").to(model.device)
+            for i, x in zip(part, torch.sigmoid(model(**enc).logits[:, 0].float()).tolist(), strict=True):
+                out[i] = x
+    return out
 
 
 def _visible(exc: Exception) -> Exception:
@@ -175,15 +206,37 @@ def _stream_unguarded(prompt: str, model_id: str, temperature: float, max_new_to
     yield text
 
 
+def _pick(prompt: str, model_id: str, message: str, texts: list[str], reranker: str):
+    """The text so far, again and again; last, when `reranker` is loaded, the
+    pair (text, scores): for each question the model named, two numbers for
+    every one of `texts` (cards.look_again). One GPU call for both."""
+    from legal_agent.dialogue import cards
+
+    text = ""
+    for text in _stream(prompt, model_id, .1, PICK_TOKENS):
+        yield text
+    if reranker not in _LOADED:
+        return
+    try:
+        start, fronts = time.perf_counter(), cards.pairs(text, message)
+        flat = iter(rescore([(front, t) for two in fronts for front in two for t in texts], reranker))
+        rows = [[[next(flat) for _ in texts] for _ in two] for two in fronts]
+        print(f"hf_llm: second look at {len(texts)} cards for {len(fronts)} questions in "
+              f"{time.perf_counter() - start:.1f}s", flush=True)
+        yield text, [list(zip(alone, whole, strict=True)) for alone, whole in rows]
+    except Exception as exc:    # the first look stands
+        print(f"second look failed: {exc!r}", flush=True)
+
+
 if spaces is not None:
     def _gpu_seconds(prompt: str, model_id: str, temperature: float, max_new_tokens: int) -> int:
         return SHORT_GPU_SECONDS if max_new_tokens <= SHORT_TOKENS else GPU_SECONDS
 
     _generate = spaces.GPU(duration=_gpu_seconds)(_generate)
-    def _stream_seconds(prompt: str, model_id: str, temperature: float, max_new_tokens: int) -> int:
-        return PICK_GPU_SECONDS if max_new_tokens <= PICK_TOKENS else STREAM_GPU_SECONDS
-
-    _stream = spaces.GPU(duration=_stream_seconds)(_stream)
+    _pick = spaces.GPU(duration=PICK_GPU_SECONDS)(_pick)
+    _long_stream = spaces.GPU(duration=STREAM_GPU_SECONDS)(_stream)
+else:
+    _long_stream = _stream
 
 
 def hf_llm(
@@ -195,12 +248,16 @@ def hf_llm(
     temperature: 0.2 like ollama_llm; graders pass 0.0 (greedy)."""
     model_id = model_id or config.HF_MODEL
     preload(model_id)
+    try:
+        preload_reranker(config.RERANK_MODEL)
+    except Exception as exc:    # the page then shows the first look
+        print(f"{config.RERANK_MODEL} not loaded: {exc!r}", flush=True)
 
     def llm(prompt: str) -> str:
         return _generate(prompt, model_id, temperature, max_new_tokens)
 
     llm.model_id = model_id
     llm.short = lambda prompt: _generate(prompt, model_id, temperature, SHORT_TOKENS)
-    llm.stream = lambda prompt: _stream(prompt, model_id, temperature, STREAM_TOKENS)
-    llm.pick = lambda prompt: _stream(prompt, model_id, .1, PICK_TOKENS)
+    llm.stream = lambda prompt: _long_stream(prompt, model_id, temperature, STREAM_TOKENS)
+    llm.pick = lambda prompt, message="", texts=(): _pick(prompt, model_id, message, list(texts), config.RERANK_MODEL)
     return llm

@@ -31,6 +31,11 @@ WHOLE, PART, PARTS = 24, 8, 3       # cards by the whole message, by each questi
 RULES = 8                           # plain article sentences behind them, for what no card covers
 QUESTIONS, EACH, MOST = 4, 2, 5     # shown: questions answered, cards for each, cards together
 NEAREST = 3                         # shown when no model can pick
+# The second look (hf_llm.rescore): a reranker reads every candidate twice, with the
+# question alone and with the whole message in front of it, and gives 0 to 1 each time.
+WIDE, WIDE_PART = 60, 16            # what it reads: more than the model that picks can
+FITS, FITS_WHOLE = .5, .6           # a picked card below both is about something else
+SURE = .9                           # above it both times, a card nobody picked is brought in
 
 PROMPT = """一個沒有法律背景的臺灣人問了下面的問題。你從已經核對過的「卡片」裡,挑出能回答他的。你只挑卡片,不自己寫法律。
 
@@ -71,6 +76,7 @@ class Card:
 class Answer:
     groups: list[list[Card]] = field(default_factory=list)      # one per question of the visitor
     left: list[str] = field(default_factory=list)               # his questions no card answers
+    loose: bool = False                                         # no card is about the same situation
 
     @property
     def cards(self) -> list[Card]:
@@ -143,6 +149,7 @@ _ASKS = re.compile(r"[?？]$|嗎|呢$|怎麼|如何|能不能|可不可以|是�
 def questions(text: str) -> list[str]:
     """The single questions of a long message, each with the sentence before it
     when it is too short to be found alone (「這樣合法嗎?」)."""
+    text = re.sub(r"(?<=[\u4e00-\u9fff])[ \u3000]+(?=[\u4e00-\u9fff])", "\n", text)     # a space as the full stop
     parts = [p.strip() for p in re.findall(r"[^。!！?？\n;；]+[?？]?", text) if p.strip()]
     if len(parts) < 2:
         return []
@@ -153,21 +160,29 @@ def questions(text: str) -> list[str]:
     return out[:PARTS] if len(out) <= PARTS else [*out[:PARTS - 1], out[-1]]
 
 
-def pool(found, latest: str = "") -> dict[int, Card]:
-    """What the model may pick from, by number. `latest`: the message that
-    continues a case, looked up on its own as well."""
-    d, order = deck(), {}
+def pools(found, latest: str = "") -> tuple[dict[int, Card], list[Card]]:
+    """What the model may pick from, by number, and the longer list for the
+    second look. `latest`: the message that continues a case, looked up on its
+    own as well."""
+    d = deck()
     if found.vec is None:
         order = dict.fromkeys(d.by_words(found.question, WHOLE + PART))
+        wide = {}
     else:
-        order = dict.fromkeys(d.nearest(found.vec, WHOLE))
+        order, wide = dict.fromkeys(d.nearest(found.vec, WHOLE)), dict.fromkeys(d.nearest(found.vec, WIDE))
         for part in ([latest] if latest else []) + questions(latest or found.question):
             vec = bank_mod.embed(part)
             if vec is not None:
-                order.update(dict.fromkeys(d.nearest(vec, PART)))
+                near = d.nearest(vec, WIDE_PART)
+                order.update(dict.fromkeys(near[:PART]))
+                wide.update(dict.fromkeys(near))
     cards = [d.cards[i] for i in order]
     cards += [Card("", hit.explain, ((hit.law, hit.article),)) for hit in found.hits[:RULES]]
-    return dict(enumerate(cards, 1))
+    return dict(enumerate(cards, 1)), [d.cards[i] for i in dict.fromkeys([*order, *wide])]
+
+
+def pool(found, latest: str = "") -> dict[int, Card]:
+    return pools(found, latest)[0]
 
 
 def prompt(found, choice: dict[int, Card]) -> str:
@@ -193,9 +208,8 @@ def _his_words(question: str, message: str) -> bool:
     return len(question) > 5 and len(mine & pairs(message)) >= .6 * len(mine)
 
 
-def read(text: str, choice: dict[int, Card], message: str, done: bool = True) -> Answer:
-    """The model's numbers -> the cards. While it is writing (`done` False) the
-    last line is left out, because it may still grow."""
+def _lines(text: str, done: bool = True) -> tuple[dict[str, str], dict[str, list[int]]]:
+    """Question number -> the question, and -> the numbers picked for it."""
     lines = text.splitlines()
     if not done:
         lines = lines[:-1]
@@ -209,6 +223,13 @@ def read(text: str, choice: dict[int, Card], message: str, done: bool = True) ->
             asked[m[2]] = m[3].strip(" ()（）")
         else:
             picks.setdefault(m[2], []).extend(int(x) for x in re.findall(r"\[(\d+)\]", m[3]))
+    return asked, picks
+
+
+def read(text: str, choice: dict[int, Card], message: str, done: bool = True) -> Answer:
+    """The model's numbers -> the cards. While it is writing (`done` False) the
+    last line is left out, because it may still grow."""
+    asked, picks = _lines(text, done)
     answer, seen = Answer(), set()
     for number, wanted in list(picks.items())[:QUESTIONS]:
         have = [n for n in dict.fromkeys(wanted) if n in choice]
@@ -221,6 +242,45 @@ def read(text: str, choice: dict[int, Card], message: str, done: bool = True) ->
         if new:
             seen.update(new)
             answer.groups.append([choice[n] for n in new])
+    answer.left = answer.left[:2]
+    return answer
+
+
+def pairs(text: str, message: str) -> list[tuple[str, str]]:
+    """What the second look reads in front of the cards, for each question the model named."""
+    asked, picks = _lines(text)
+    return [(asked[n], f"{message[:260]} 他問:{asked[n]}") for n in list(picks)[:QUESTIONS] if len(asked.get(n, "")) > 3]
+
+
+def look_again(text: str, choice: dict[int, Card], message: str, wide: list[Card], scores) -> Answer:
+    """`read`, with the second look: loose cards go out, a clearly better one
+    comes in, and when nothing is the same case the one nearest card says so.
+    `scores`: for each of `pairs(text, message)`, (question alone, whole message) of every card in `wide`."""
+    asked, picks = _lines(text)
+    answer, seen, spare, at = Answer(), set(), [], 0
+    for number, wanted in list(picks.items())[:QUESTIONS]:
+        mine = [choice[n] for n in dict.fromkeys(wanted) if n in choice]
+        mine = ([card for card in mine if card.situation] or mine)[:EACH]
+        if len(asked.get(number, "")) > 3:
+            rows = dict(zip((card.situation for card in wide), scores[at], strict=True))
+            at += 1
+            fits = [c for c in mine if not c.situation or rows[c.situation][0] >= FITS or rows[c.situation][1] >= FITS_WHOLE]
+            best = max(wide, key=lambda card: sum(rows[card.situation]), default=None)
+            if best and min(rows[best.situation]) >= SURE and not any(
+                    c.situation and (rows[c.situation][0] >= FITS or rows[c.situation][1] >= SURE) for c in fits):
+                fits = [best, *[c for c in fits if c != best]][:EACH]
+            spare += mine[:1]
+            mine = fits
+        if not mine:
+            if _his_words(asked.get(number, ""), message):
+                answer.left.append(asked[number])
+            continue
+        new = [card for card in mine if card not in seen][:MOST - len(seen)]
+        if new:
+            seen.update(new)
+            answer.groups.append(new)
+    if not answer.groups and spare:
+        return Answer([spare[:1]], loose=True)
     answer.left = answer.left[:2]
     return answer
 

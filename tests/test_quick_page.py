@@ -27,7 +27,13 @@ class Writer:
         if self.fail:
             raise self.fail
 
-    pick = stream
+    def pick(self, prompt, message, texts):
+        self.texts = texts
+        yield from self.stream(prompt)
+        if self.scores:
+            yield self.pieces[-1], [self.scores(texts)]
+
+    scores = None
 
 
 @pytest.fixture(autouse=True)
@@ -261,3 +267,15 @@ def test_someone_in_danger_reads_the_helpline_first_on_every_page(monkeypatch, e
 def test_no_helpline_without_a_sign_of_danger():
     pages, _ = drive(QUESTION + ",我對他死心了,想死心就好")
     assert not any("1925" in p for p in pages if isinstance(p, str))
+
+
+def test_the_second_look_replaces_a_pick_that_is_about_something_else(monkeypatch):
+    writer = Writer("他是誰:房客\n問1:退租後房東不退押金怎麼辦\n選1:[1]\n")
+    writer.scores = lambda texts: [(.95, .97) if i == 5 else (.1, .2) for i in range(len(texts))]
+    monkeypatch.setattr(app, "_SPACE_LLM", writer)
+    pages, _last = drive(QUESTION)
+    assert writer.texts[5].split()[0] in pages[-1] and "和你最像的情況" in pages[-1]
+    assert f'<b>{writer.texts[0].split()[0]}</b>' not in pages[-1]
+    writer.scores = lambda texts: [(.1, .2)] * len(texts)
+    pages, _last = drive(QUESTION)
+    assert "沒有找到一模一樣的情況" in pages[-1] and f'<b>{writer.texts[0].split()[0]}</b>' in pages[-1]

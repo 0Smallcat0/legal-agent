@@ -104,3 +104,35 @@ def test_the_prompt_numbers_the_cards_and_holds_the_question(monkeypatch, shippe
 @pytest.mark.parametrize("text", ["", "選", "選1", "選1:", "問1:"])
 def test_an_unfinished_text_shows_nothing(text):
     assert cards.read(text, CHOICE, MESSAGE).cards == []
+
+
+def test_a_space_can_be_the_full_stop():
+    assert cards.questions("公告被撕下 對方承認了 我去提告了 這樣算犯罪嗎 對方不出面會怎樣") == [
+        "我去提告了,這樣算犯罪嗎", "這樣算犯罪嗎,對方不出面會怎樣"]
+    assert cards.questions("我用 iPhone 15 拍的") == []
+
+
+PICKED = "他是誰:房客\n問1:房東可以扣我的押金嗎\n選1:[1][2]\n問2:押金可以抵最後一個月房租嗎\n選2:無\n"
+WIDE = [A, B, C]
+
+
+def test_the_second_look_reads_each_question_alone_and_with_the_message():
+    two = cards.pairs(PICKED, MESSAGE)
+    assert [alone for alone, _ in two] == ["房東可以扣我的押金嗎", "押金可以抵最後一個月房租嗎"]
+    assert all(MESSAGE in whole and alone in whole for alone, whole in two)
+
+
+def test_the_second_look_throws_out_loose_cards_and_brings_in_a_sure_one():
+    answer = cards.look_again(PICKED, CHOICE, MESSAGE, WIDE, [[(.9, .9), (.1, .2), (.0, .0)], [(.1, .1), (.2, .2), (.95, .96)]])
+    assert answer.groups == [[A], [C]] and not answer.left and not answer.loose
+
+
+def test_when_no_card_is_the_same_case_the_nearest_one_says_so():
+    nothing = [(.1, .1)] * 3
+    answer = cards.look_again(PICKED, CHOICE, MESSAGE, WIDE, [nothing, nothing])
+    assert answer.groups == [[A]] and answer.loose
+
+
+def test_an_article_sentence_is_not_judged_by_the_second_look():
+    answer = cards.look_again("問1:房東可以扣我的押金嗎\n選1:[4]\n", CHOICE, MESSAGE, WIDE, [[(.1, .1)] * 3])
+    assert answer.groups == [[RULE]]
