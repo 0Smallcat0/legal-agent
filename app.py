@@ -462,7 +462,7 @@ def _stub_llm(_prompt: str, why: str = "未連接語言模型,不產生推論。
     and say plainly what is and is not machine-generated."""
     return (
         "「法律明文」:未連接語言模型;適用條文見右欄「適用法源」,均為資料庫逐字內容。\n"
-        "「實務見解」:以下為主管機關實務見解/處理原則,非法律明文,僅供參考:見右欄所列實務見解來源。\n"
+        "「實務見解」:(無)\n"
         f"「分析研判」:{why}"
     )
 

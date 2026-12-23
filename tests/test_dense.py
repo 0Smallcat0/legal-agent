@@ -96,6 +96,27 @@ def test_fusion_falls_back_to_bm25_when_index_missing(tmp_path, monkeypatch):
     conn.close()
 
 
+def test_an_amended_article_keeps_its_place_in_the_dense_ranking(tmp_path, monkeypatch):
+    """The index is keyed by the stored version's date; the amended text carries
+    another one, which must not drop the article out of this channel."""
+    from legal_agent import config as cfg
+    from legal_agent.retrieval import dense, retriever
+
+    conn = _hybrid_conn(tmp_path)
+    conn.execute(
+        "INSERT INTO statutes VALUES "
+        "('道路交通管理處罰條例', '第35條', '舊條文。', '2026-01-14', NULL, '法律', 'http://x/35')")
+    monkeypatch.setattr(cfg, "DENSE_RETRIEVAL", "auto")
+    key = ("道路交通管理處罰條例", "第35條", "2026-01-14")
+    monkeypatch.setattr(dense, "load_index", lambda stem=None: ([key], object()))
+    monkeypatch.setattr(dense, "dense_rank", lambda q, keys, m, model=None: [key])
+
+    for day, wanted in (("2026-10-30", "舊條文。"), ("2026-10-31", "十二萬元")):
+        hits = retriever.retrieve("維護安寧", as_of_date=day, conn=conn)
+        assert any(s.article_no == "第35條" and wanted in s.content for s in hits), day
+    conn.close()
+
+
 # ── the Space's embedding backend (sentence-transformers faked) ──────────────
 def test_st_backend_embeds_in_process_and_never_calls_ollama(monkeypatch):
     import numpy as np

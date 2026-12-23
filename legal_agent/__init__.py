@@ -13,8 +13,8 @@ API key, a model, or a network:
 
 `verify` is the piece worth lifting: it extracts every statute citation from
 generated text and checks three axes against the corpus — does the article
-exist, does the claim match the verbatim text, was it in force on the date. It
-is pure Python. No model is consulted, so it cannot be talked out of a verdict.
+exist, do its figures, deadlines and quoted words match the verbatim text, was it
+in force on the date. It is pure Python. No model is consulted, so it cannot be talked out of a verdict.
 
 The submodules stay importable for everything this shortcut does not cover
 (`legal_agent.evaluation.mutation` grades the verifier itself;
@@ -125,8 +125,12 @@ def verify(
     article was found — so a caller can show the reader what the law actually
     says next to what was claimed.
 
-    `as_of` (``"YYYY-MM-DD"``) checks the version in force on that date rather
-    than today's, which is how an anachronistic citation gets caught.
+    `as_of` (``"YYYY-MM-DD"``, default today) is the date the law is read at. The
+    corpus holds one version per article, dated by its law's last amendment, plus
+    the amendments already passed: those apply from their own day, and the text
+    they replace is flagged from then on. Older texts are not stored, so an
+    `as_of` before the stored version flags the citation (`in_force` False) and
+    the reason says the text of that day is not here.
     """
     from legal_agent.anti_hallucination.verifier import verify_answer
 

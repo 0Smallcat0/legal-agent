@@ -25,7 +25,7 @@ number moves**.
 
 ```bash
 pip install .          # library: verify + retrieval. 3 deps, no GPU, ~30s
-pip install .[dev]     # + pytest and ruff
+pip install .[dev,demo]  # + pytest, ruff and Gradio, which the tests import
 python -m pytest -q    # ~70s
 ```
 

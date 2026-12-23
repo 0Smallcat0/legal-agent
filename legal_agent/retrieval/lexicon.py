@@ -24,6 +24,12 @@ those decisions are in evals/HISTORY.md and evals/RESULTS.md.
 """
 from __future__ import annotations
 
+_DRUNK_DRIVING = (
+    "酒駕", "酒後駕", "酒後開車", "酒後騎", "喝酒開車", "喝酒騎", "喝酒後開車", "喝酒後騎",
+    "喝了酒開車", "喝了酒騎", "酒測",
+)
+_DRUGGED_DRIVING = ("毒駕", "毒後駕", "毒後開車", "毒後騎", "吸毒開車", "吸毒騎", "毒品開車")
+
 # Each row: (everyday triggers, verbatim statutory terms). Grouped by domain
 # for review, not by priority.
 LEXICON: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
@@ -633,7 +639,8 @@ LEXICON: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
 
     # ── 買到贓車被警察扣走 (民法§949, §950, §948) ──
     # Bought stolen goods: 善意取得 and its limits. Not 中古: a house-defect session.
-    (("贓車", "被警察", "扣走"),
+    # Not bare 被警察: it gave a drunk driver stopped by the police lost-property law.
+    (("贓車", "扣走"),
      ("占有物如係盜贓、遺失物或其他非基於原占有人之意思而喪失其占有者，原占有人自喪失占有之時起二年以內，得向善意受讓之現占有人請求回復其物",
       "盜贓、遺失物或其他非基於原占有人之意思而喪失其占有之物，如現占有人由公開交易場所，或由販賣與其物同種之物之商人，以善意買得者，非償還其支出之價金，不得回復其物",
       "以動產所有權，或其他物權之移轉或設定為目的，而善意受讓該動產之占有者，縱其讓與人無讓與之權利，其占有仍受法律之保護")),
@@ -1077,7 +1084,7 @@ LEXICON: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
       "妨礙他方對未成年子女權利義務行使負擔之行為")),
 
     # ── 交通 (民法§191-2) ──
-    (("車禍", "擦撞", "撞到", "機車", "汽車", "肇事"),
+    (("車禍", "擦撞", "撞到", "撞傷", "機車", "汽車", "肇事"),
      ("非依軌道行駛之動力車輛", "在使用中加損害於他人")),
 
     # ── 定型化契約 / 退費 (消保法§11-1, §12, 民法§247-1) ──
@@ -1254,7 +1261,32 @@ LEXICON: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     # 社維§72 ①: drunken disorder in a public place (the noise rows reach ②).
     (("喝醉", "酒醉", "醉酒", "酗酒", "鬧事", "滋事", "大吵大鬧"),
      ("於公共場所或公眾得出入之場所，酗酒滋事、謾罵喧鬧，不聽禁止者",)),
+    # 道交§35 / 刑§185-3: driving after drinking, or on drugs. Phrases common to the
+    # texts before and after the 2026 amendments.
+    (_DRUNK_DRIVING,
+     ("汽機車駕駛人，駕駛汽機車經測試檢定有下列情形之一", "吐氣所含酒精濃度達",
+      "服用酒類或其他相類之物，致不能安全駕駛")),
+    (_DRUGGED_DRIVING,
+     ("尿液或血液所含毒品、麻醉藥品或其他相類之物或其代謝物",
+      "吸食毒品、迷幻藥、麻醉藥品或其相類似之管制藥品")),
+    # 勞基§38: the everyday short form 特休 shares no word with the article.
+    (("特休", "特別休假", "年假"),
+     ("應依下列規定給予特別休假",)),
 )
+
+# Everyday NAMES of one act that share no word with the statute (「酒駕罰多少」
+# overlaps nothing). They are the user's own words said differently, so unlike an
+# expansion they also count when the retriever decides whether anything matches.
+# Only for a name that can mean nothing else.
+SAME_ACT: tuple[tuple[tuple[str, ...], str], ...] = (
+    (_DRUNK_DRIVING, "酒精濃度"),
+    (_DRUGGED_DRIVING, "吸食毒品 麻醉藥品"),
+)
+
+
+def in_statute_words(text: str) -> str:
+    """The statute's words for the acts `text` names (see `SAME_ACT`), or ''."""
+    return " ".join(words for names, words in SAME_ACT if any(n in text for n in names))
 
 
 def expansions(text: str) -> list[str]:

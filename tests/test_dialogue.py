@@ -85,6 +85,52 @@ def test_user_can_end_the_questioning():
     assert state.stage is Stage.READY_FOR_STAGE3
 
 
+def test_asking_for_the_answer_gets_it_at_once_and_is_not_filed_as_a_fact():
+    """「想直接看結果就說「請幫我分析」」 took two or three tries, and the phrase was
+    stored as 「問題與對象:請幫我分析」."""
+    for opening, kind in [("我有惡鄰居", "generic"), ("押金的事情", "other:rent"),
+                          ("噪音問題", "noise"), ("房東不還我押金", "other:rent")]:
+        state = SessionState()
+        handle_turn(state, opening)
+        reply, state = handle_turn(state, "請幫我分析")
+        assert state.stage is Stage.READY_FOR_STAGE3, opening
+        assert state.problem_type == kind
+        assert list(state.collected_facts.values()) == [opening]
+        assert "請幫我分析" not in reply
+
+
+def test_what_comes_with_the_request_is_kept_and_read():
+    state = SessionState()
+    handle_turn(state, "我有惡鄰居")
+    _reply, state = handle_turn(state, "他在樓梯間堆放雜物,請幫我分析")
+    assert state.stage is Stage.READY_FOR_STAGE3 and state.problem_type == "other:space"
+    assert list(state.collected_facts.values()) == ["我有惡鄰居 / 他在樓梯間堆放雜物"]
+
+    state = SessionState()
+    handle_turn(state, "房東不還我押金")
+    _reply, state = handle_turn(state, "兩個月前退租,請幫我分析")
+    assert state.stage is Stage.READY_FOR_STAGE3
+    assert "兩個月前退租" in state.collected_facts.values()
+
+
+def test_a_collision_is_a_traffic_case_without_the_word_for_it():
+    for complaint in ("我騎車被汽車撞到受傷,對方要怎麼賠償我?", "走路被公車撞", "我開車不小心撞到路人",
+                      "我的車停路邊被撞壞"):
+        assert triage.classify(complaint).problem_type == "other:traffic", complaint
+    for other in ("小孩撞到桌角", "他推我撞到櫃子", "騎車的時候撞見前同事"):
+        assert triage.classify(other).problem_type != "other:traffic", other
+
+
+def test_a_hit_cyclist_is_told_about_the_compulsory_insurance():
+    from legal_agent.dialogue.flow import skip_interview
+    from legal_agent.dialogue.solution import build_generic_ladder
+
+    state = skip_interview(SessionState(), "我騎車被汽車撞到受傷,對方要怎麼賠償我?")
+    ladder = build_generic_ladder(state.collected_facts, [], stance=state.stance,
+                                  domain=intake.domain_of(state.problem_type))
+    assert "compulsory_insurance" in [r.key for r in ladder.rungs]
+
+
 def test_personal_safety_beats_the_noise_keywords():
     # Measured on a lived session: 「前男友…半夜按我家電鈴…我很害怕」 hit the noise
     # keyword 半夜, so someone describing being stalked got the noise
