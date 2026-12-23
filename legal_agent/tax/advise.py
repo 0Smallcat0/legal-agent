@@ -297,7 +297,7 @@ def _where(c: Case, claimable: list[Person], choice: tuple[int, ...]) -> str:
         return ""
     names = {1: "你", 0: "自己"} | {i + 2: s.name for i, s in enumerate(c.siblings)}
     if len(set(choice)) == 1 and len(choice) > 1:
-        return f"都給{names[choice[0]]}報。"
+        return f"{'、'.join(p.name for p in claimable)}都給{names[choice[0]]}報。"
     return "、".join(f"{p.name}給{names[k]}報" for p, k in zip(claimable, choice, strict=False)) + "。"
 
 

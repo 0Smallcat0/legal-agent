@@ -197,3 +197,9 @@ def test_the_estate_answer_states_what_it_assumed():
     c = parse(text)
     advise(c, text, TODAY)
     assert "爸爸的財產都是婚後賺的" in c.assumed and "配偶名下沒有財產" in c.assumed
+
+
+def test_the_page_says_who_is_claimed_by_whom():
+    text = "我年薪 80 萬,爸爸 71 歲沒有收入,媽媽 66 歲,有一個姊姊年薪 130 萬"
+    a = advise(parse(text), text, TODAY)
+    assert "爸爸、媽媽都給姊姊報" in a.notes[0]
