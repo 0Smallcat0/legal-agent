@@ -8,10 +8,12 @@ a party's name.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 
 import pytest
 
+from legal_agent import config
 from legal_agent.data.bootstrap import JUDGMENTS, ensure_corpus, judgment_count
 from legal_agent.data.database import connect, init_db
 from legal_agent.data.judgment_ingest import (
@@ -190,3 +192,22 @@ def test_the_shipped_file_carries_no_party_name():
         assert names_in_main_text(text) == set()
         # The party block is the other place a name could ride in.
         assert party_names(text) == set()
+
+
+def test_no_shipped_judgment_names_a_person():
+    """19 people — two of them children — and one street address shipped until
+    2026-12-23. Their names stood in the 主文 where no party block announces them."""
+    rows = json.loads((config.CORPUS_DIR / "judgments_v1.json").read_text(encoding="utf-8"))
+    named = [r["jid"] for r in rows if names_in_main_text(r["full_text"])]
+    assert not named
+    flat = ["".join(r["full_text"].split()) for r in rows]
+    assert not [t for t in flat if re.search(r"[路街巷][一二三四五六七八九十]?段?[1-9]\d*(?:之\d+)?號", t)]
+
+
+@pytest.mark.parametrize("text", [
+    "對於兩造所生未成年子女陳範例（女，民國000年0月00日生）權利義務之行使",
+    "兩造就被繼承人陳範例所遺如附表一所示之遺產，應予分割",
+    "不得對聲請人及其家庭成員陳範例實施身體上之侵害",
+])
+def test_a_person_outside_the_party_block_withholds_the_main_text(text):
+    assert "陳範例" not in redact("臺灣範例地方法院民事判決\n114年度訴字第1號\n主　　文\n" + text + "。\n")

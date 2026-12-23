@@ -156,7 +156,7 @@ def _reserve_a_seat_without_a_sum(widened: list, limit: int) -> list:
 
 # A checkable fact about the 主文 (shown verbatim next), not 「敗訴」 — there is
 # no graded ruler for that claim.
-NO_AWARD_NOTE = "此判決主文未載明給付金額,主文逐字:"
+NO_AWARD_NOTE = "此判決主文未載明給付金額,主文逐字(人名以○遮去):"
 
 
 def render_block(refs: list[JudgmentRef]) -> str:
