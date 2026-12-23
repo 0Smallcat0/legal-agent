@@ -15,6 +15,7 @@ may run here — retrieval still may not.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
@@ -40,11 +41,29 @@ DONE_PHRASES = ("請幫我分析", "請分析", "開始分析", "幫我看", "�
 MAX_INTAKE_TURNS = 3
 
 
-
 def wants_analysis(message: str) -> bool:
     """True when the user is asking to stop answering and get the diagnosis."""
     text = (message or "").strip()
     return text in DONE_WORDS or any(phrase in text for phrase in DONE_PHRASES)
+
+
+_JUST_THE_REQUEST = re.compile(
+    rf"(?:{'|'.join(DONE_PHRASES)}|直接|可以|現在|麻煩|一下|謝謝|[好請你我幫先就吧了看\W])*"
+)
+
+
+def _besides_the_request(message: str) -> str:
+    """The message without the clause that only says 「請幫我分析」; '' when that is all."""
+    message = message.strip()
+    if not any(phrase in message for phrase in DONE_PHRASES):
+        return message
+    if _JUST_THE_REQUEST.fullmatch(message):
+        return ""
+    clauses = re.findall(r"[^,，。.!！;；、\n]*[,，。.!！;；、\n]?", message)
+    return "".join(
+        c for c in clauses
+        if not (_JUST_THE_REQUEST.fullmatch(c) and any(p in c for p in DONE_PHRASES))
+    ).rstrip(" ,;，；、\n")
 
 
 @dataclass
@@ -169,8 +188,8 @@ def _enter_generic_intake(state: SessionState, user_message: str,
     if state.collected_facts.get(seed) is None:
         # seed with the ORIGINAL complaint plus this turn's clarifying
         # reply (when they differ) — nothing the user typed is dropped
-        parts = [p.strip() for p in (state.user_text, user_message) if p and p.strip()]
-        state.collected_facts[seed] = " / ".join(dict.fromkeys(parts))
+        parts = [p for p in map(_besides_the_request, (state.user_text or "", user_message)) if p]
+        state.collected_facts[seed] = " / ".join(dict.fromkeys(parts)) or user_message
     ahead = _questions_ahead(state)
     batch = intake.next_questions(state)[:1]
     state.pending_questions = [f.key for f in batch]
@@ -186,11 +205,36 @@ def _enter_generic_intake(state: SessionState, user_message: str,
     ), state
 
 
+def _finish_intake(state: SessionState, message: str) -> tuple[str, SessionState]:
+    """「請幫我分析」 before or during the checklist: go straight to the answer,
+    with the opening as the first fact and the request itself never stored."""
+    urgent = ""
+    if state.stage is Stage.TRIAGE:
+        if state.asked_stance:
+            _read_stance_reply(state, message)
+        said = [p for p in map(_besides_the_request, (state.user_text or "", message)) if p]
+        opening = " / ".join(dict.fromkeys(said)) or message
+        if state.problem_type is None:
+            result = triage.classify(opening)
+            state.problem_type = result.problem_type or "generic"
+            urgent = f"{result.message}\n" if result.urgent and result.message else ""
+        state.collected_facts.setdefault(_seed_key(state.problem_type), opening)
+    state.pending_questions = []
+    state.stage = Stage.READY_FOR_STAGE3
+    return urgent + _render_ready(state), state
+
+
 def handle_turn(state: SessionState, user_message: str) -> tuple[str, SessionState]:
     """Advance one turn (Stages 1-2 only). Returns (reply, state). Never retrieves."""
-    if state.user_text is None:
+    opening = state.user_text is None
+    if opening:
         state.user_text = user_message   # remember the opening complaint (Mechanism 5)
     _update_stance(state, user_message)
+
+    asked = not opening and any(phrase in user_message for phrase in DONE_PHRASES)
+    if asked and (state.stage is Stage.TRIAGE
+                  or (state.stage is Stage.INTAKE and not _besides_the_request(user_message))):
+        return _finish_intake(state, user_message)
 
     if state.stage is Stage.TRIAGE:
         # The stance question was asked last turn; this turn's words answer it,
@@ -230,7 +274,7 @@ def handle_turn(state: SessionState, user_message: str) -> tuple[str, SessionSta
         return result.question, state
 
     if state.stage is Stage.INTAKE:
-        intake.record_answers(state, user_message)
+        intake.record_answers(state, _besides_the_request(user_message))
         state.intake_turns += 1
         batch = intake.next_questions(state)
         # The user decides when the questioning ends — either by saying so, or by
@@ -404,9 +448,7 @@ def skip_interview(state: SessionState, message: str) -> SessionState:
     question as it stands; the scripted checklist asked 1 to 3 rounds first, and
     asked a condo-renovation question at what hour the noise came."""
     _, state = handle_turn(state, message)
-    for _ in range(8):
-        if state.stage is Stage.READY_FOR_STAGE3:
-            break
+    if state.stage is not Stage.READY_FOR_STAGE3:
         _, state = handle_turn(state, "請幫我分析")
     return state
 

@@ -5,7 +5,7 @@
 #
 #     pip install .              # verifier + retrieval; the corpus ships inside
 #     pip install .[demo]        # + the Gradio app
-#     pip install .[dev]         # + pytest and ruff
+#     pip install .[dev,demo]    # + pytest, ruff and Gradio, to run the tests
 #     pip install .[anthropic]   # + the paid model backend
 #
 # pyproject.toml is the authoritative dependency list. This file stays because

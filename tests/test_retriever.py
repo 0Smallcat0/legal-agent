@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import pytest
 
+from legal_agent.anti_hallucination.honesty import grade_honesty, lexicon_hit
 from legal_agent.data.database import connect, init_db
 from legal_agent.data.seed import seed_source_hierarchy
-from legal_agent.retrieval.retriever import retrieve
+from legal_agent.retrieval.retriever import retrieve, retrieve_scored
 
 
 @pytest.fixture
@@ -539,3 +540,57 @@ def test_the_public_retrieve_honours_k_zero(shipped_conn):
     import legal_agent
 
     assert legal_agent.retrieve("退租後房東不退押金", k=0, conn=shipped_conn) == []
+
+
+def test_an_amended_article_is_retrieved_with_the_text_in_force_on_the_date(shipped_conn):
+    """The corpus file still holds the text 道交條例§35 had before 2026-10-31; the
+    page showed it as current law."""
+    def article(day):
+        hits = retrieve("酒駕罰多少", as_of_date=day, conn=shipped_conn)
+        return next(s.content for s in hits if s.article_no == "第35條")
+
+    old, new = "一萬五千元以上九萬元以下", "一萬八千元以上十二萬元以下"
+    assert old in article("2026-10-30") and new not in article("2026-10-30")
+    for day in ("2026-10-31", None):
+        assert new in article(day) and old not in article(day)
+
+
+@pytest.mark.parametrize("question", [
+    "酒駕被警察攔下,吐氣酒精濃度超標,罰鍰多少、會吊扣駕照嗎",
+    "酒駕罰多少", "喝酒騎車被抓到要坐牢嗎", "拒絕酒測會怎樣", "酒後開車被攔下來",
+])
+def test_a_drunk_driving_question_finds_the_drunk_driving_articles_first(question, shipped_conn):
+    """「酒駕」 shares no word with 道交條例§35, so the short question was refused; the
+    long one was led by lost-property law, through the trigger 「被警察」."""
+    from legal_agent.dialogue.solution import build_generic_ladder
+
+    hits = retrieve(question, conn=shipped_conn)
+    refs = [f"{s.statute_id}{s.article_no}" for s in hits]
+    assert refs[0] == "道路交通管理處罰條例第35條"
+    assert "中華民國刑法第185-3條" in refs
+    assert not any(ref in ("民法第805條", "民法第949條") for ref in refs)
+    assert all(r.key != "deadline" for r in build_generic_ladder({"problem": question}, hits).rungs)
+
+
+def test_driving_on_drugs_finds_the_criminal_article(shipped_conn):
+    hits = retrieve("吸毒後開車會有什麼刑責", conn=shipped_conn)
+    assert ("中華民國刑法", "第185-3條") in [(s.statute_id, s.article_no) for s in hits]
+
+
+@pytest.mark.parametrize("question", [
+    "公司說我年資三年沒有特別休假",
+    "到職滿三年特休有幾天",
+])
+def test_a_question_about_annual_leave_is_answered_from_its_article(question, shipped_conn):
+    scored = retrieve_scored(question, conn=shipped_conn)
+    hits = [s for s, _ in scored]
+    assert ("勞動基準法", "第38條") in [(s.statute_id, s.article_no) for s in hits]
+    assert grade_honesty(
+        hits, [score for _, score in scored],
+        lexicon_hit=lexicon_hit(hits, question), query=question,
+    ) != "insufficient"
+
+
+def test_goods_seized_by_the_police_still_reach_the_good_faith_buyer_articles(shipped_conn):
+    hits = retrieve("我買的二手機車被警察扣走,說是贓車,錢拿得回來嗎", conn=shipped_conn)
+    assert {"第949條", "第950條"} & {s.article_no for s in hits if s.statute_id == "民法"}

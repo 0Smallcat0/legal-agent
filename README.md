@@ -7,7 +7,7 @@
 **花錢請律師之前，先把自己的處境搞懂。** 用平常講話的方式說出你遇到的事——押金不退、
 車禍賠償、加班費沒給、樓上太吵——回答幾個問題，就會看到：
 
-- **適用的法條原文和白話說明。** 每一條引用都由程式拿官方條文查核過，查不到或引錯的會標出來。
+- **適用的法條原文和白話說明。** 每一條引用都由程式對照官方條文：查無此條、金額或期限和條文不符、「」裡的原文被改過、引用修法前的舊規定，會標出來。
 - **從不花錢到上法院的處理步驟。** 寄存證信函（附範本，法條逐字引用）、申請免費調解，最後才是
   訴訟；你說了金額，它會算出該走小額、簡易還是通常程序，裁判費大約多少。
 - **引用相同法條的法院判決。** 法院最後怎麼判、判賠多少，摘自判決主文。
@@ -32,6 +32,7 @@
 ```bash
 git clone https://github.com/0Smallcat0/legal-agent.git
 cd legal-agent
+python3 -m venv .venv && . .venv/bin/activate   # Windows：python -m venv .venv，再執行 .venv\Scripts\activate
 python -m pip install ".[demo]"
 python app.py
 ```
@@ -58,8 +59,8 @@ counting what it catches.
 
 The usual defence against a hallucinated citation is a better prompt. Here it is
 a separate program that runs after the model and compares each citation with the
-source corpus: does the article exist, does the quote match, was it in force on
-that date. Everything that must be right — retrieval, the citation check, the
+source corpus: does the article exist, do its figures, deadlines and quoted words
+match, was it in force on that date. Everything that must be right — retrieval, the citation check, the
 confidence tier, the deadlines quoted — is decided by code; the model only
 writes the prose, and the whole pipeline also runs with no model at all.
 
@@ -80,7 +81,10 @@ for r in legal_agent.verify("依社會秩序維護法第72條,深夜喧嘩可處
 ```
 
 No torch, GPU, key or model: the database builds itself from the packaged corpus
-on first call. `as_of="2024-06-01"` checks the law as it stood that day. The
+on first call. The corpus holds each article as last amended, with that date, plus
+the amendments already passed: a superseded fine is flagged from the day the new
+one applies. It does not hold older texts, so an `as_of` before the stored
+version flags the citation and says why instead of checking its content. The
 corpus and the 435 judgments are all in the repo, so a fresh clone reproduces
 every number below.
 
@@ -88,7 +92,7 @@ every number below.
 
 | | measured | what it does NOT say |
 |---|---|---|
-| **The checker** — errors planted into correct answers, across the whole corpus | **100% caught in each of 24 kinds, 0/3,758 false positives** | Green means the article exists, is in force and was not misquoted. It never meant the article governs your problem. |
+| **The checker** — errors planted into correct answers, across the whole corpus (218 of its 3,758 article numbers read only 「（刪除）」) | **100% caught in each of 22 kinds of planted error, 0/3,758 false positives** | Green means the article exists, is in force and none of these errors was found in it. 4 of 25 hand-written blind spots still pass (得 turned into 應, a proviso reversed). It never meant the article governs your problem. |
 | **Against the bare model** — the same model with and without the pipeline | citations a reader would have to take on trust: **67% → 5%** (llama3.1, golden set) | The gated delta sits inside the harness's run-to-run spread; the 67% reproduces. qwen2.5:7b, one sample: 33% of bare citations untraceable and 13% naming a law that does not exist, against 2.9% flagged once gated. Not measured against a frontier model. |
 | **On disputes it has never seen** — government case tables, governing article taken from the authority's own 法令依據 column, never tuned against | right article in the window **12/23** | On the case table it was tuned against, the same measure reads 25/27. 12/23 is the honest figure for new territory. On those 16 tuned cases the answer still points the opposite way to the recorded outcome in **3/16**; direction has not been measured on the unseen ones. |
 | **Catching those wrong-way answers** — 5 blind-coded inversions vs 11 agreements, checker never sees the outcome | four local LLM judges (Prometheus 2, JudgeLM, Qwen2.5, Llama3.1): **0/5 caught, or 3–5/5 only by also flagging 8–11 of the 11 right answers**. No-model 主文/理由 direction-word check: **2/5 caught, 1/11 false** | Neither ships. The word check's split is within chance at this size (one-sided p = 0.21), and what it catches is the model mislabelling 對方, not wrong law. Nothing here catches a wrong-way answer yet. |
@@ -100,7 +104,8 @@ is in [`evals/RESULTS.md` §1](evals/RESULTS.md), each with the harness that
 produces it and the ones that went down. Retrieval reaches 349/356 only with the
 optional bge-m3 index (`ollama pull bge-m3`, then
 `python -m legal_agent.retrieval.dense`); a plain install is lexical only and
-reads 321/356.
+reads 321/356, 22/27 on the tuned case table (12/23 unseen, the same) and 78% on
+the held-out judgments.
 
 <sub>In the screenshot above, the 8B model calls 民法§18/§195 irrelevant; right
 below it, three real judgments decided under those very articles, the award read
@@ -128,7 +133,8 @@ what changed
 
 ```bash
 python -m legal_agent.evaluation.mutation                # the checker's catch rate
-python -m legal_agent.evaluation.realworld --direction   # disputes it has never seen
+python -m legal_agent.evaluation.realworld               # disputes it has never seen (12/23)
+python -m legal_agent.evaluation.realworld --direction   # answers that point the wrong way (3/16)
 ```
 
 Personal project, **not legal advice**. [MIT](LICENSE).

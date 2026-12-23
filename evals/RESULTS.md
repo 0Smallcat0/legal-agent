@@ -25,7 +25,7 @@ identically.
 
 | what | number | harness |
 |---|---|---|
-| seeded defects caught | **100% in each of 24 kinds, 0/3,758 false positives** — per-kind denominators in §4 | `mutation` |
+| seeded defects caught | **100% in each of 22 kinds of planted error, 0/3,758 false positives** — per-kind denominators in §4, beside the kinds that plant nothing and must stay green | `mutation` |
 | blindspot cases the checker catches | **21/25** — 4 named misses, all modal/proviso semantics | `blindspots`, `evals/blindspots_v1.json` |
 | semantic 4th axis — the only thing that catches a subject swap | catches **9/9**, and flags **1,259/2,921 (43%)** of CORRECT citations, so it stays off | `mutation --semantic` *(model)*, llama3.1, `semantic_unreached` 0 |
 | statute coverage, 32-case golden set | **pass 19 / partial 7 / miss 0** of 26 scorable — 100% pass+partial, 73% strict | `golden_set evals/golden_v2.json` *(model)*, grader at temperature 0, k=8 |
@@ -64,6 +64,10 @@ of them shipped, plus 49 fetched from the public 裁判書查詢 site (435) — 
 
 **Closed-world caveat**: "not traceable to the corpus" is exactly the promise the
 system makes — it never means "this statute does not exist."
+
+**After §15** the lexical rows (plain install, `dense_fallbacks` = every query)
+were re-run on the changed code; the rows that need the bge-m3 index or a model
+were not, and stand as measured before it.
 
 **Reproduce.** The full list of harnesses, and which of them need a model, is in
 [`CONTRIBUTING.md`](../CONTRIBUTING.md#the-harnesses). The short version:
@@ -134,7 +138,8 @@ catches everything", and what it actually measured was "the checker catches
 everything the generator knows how to break". Errors the generator could not
 express were not in the denominator, so they could not lower it.
 
-The generator now covers twenty-four kinds. Every one is still at 100%, and the
+The table below has twenty-four kinds: fifteen plant an error, nine plant nothing
+and must stay green. Seven more planted kinds follow it. Every one is at 100%, and the
 per-kind denominators are what the claim is now allowed to mean — the recall
 number for a kind that is not listed here does not exist.
 
@@ -143,13 +148,13 @@ number for a kind that is not listed here does not exist.
 | `nonexistent_article` | **3,190/3,190** | an article number the statute does not have |
 | `ghost_suffix` | **3,190/3,190** | a 之N suffix on an article that has none |
 | `prefixed_statute` | **54/54** | a real statute name behind a qualifier prefix |
-| `verbatim_crossref` | **15/15** | a cross-reference quoted from another article |
+| `verbatim_crossref` | **15/15** | an article quoted whole whose text names another article (must NOT be flagged) |
 | `ghost_paragraph` | **1,836/1,836** | a 項 the article does not have |
 | `real_paragraph_ref` | **1,836/1,836** | a 項 that exists (must NOT be flagged) |
-| `ghost_item` | **454/454** | a 款 beyond the article's last one |
-| `real_item_ref` | **454/454** | a 款 that exists (must NOT be flagged) |
-| `ghost_item_multilist` | **28/28** | a 款 above every list, in an article with several 款 lists |
-| `real_item_ref_multilist` | **28/28** | the highest 款 that exists there (must NOT be flagged) |
+| `ghost_item` | **452/452** | a 款 beyond the article's last one |
+| `real_item_ref` | **452/452** | a 款 that exists (must NOT be flagged) |
+| `ghost_item_multilist` | **30/30** | a 款 above every list, in an article with several 款 lists |
+| `real_item_ref_multilist` | **30/30** | the highest 款 that exists there (must NOT be flagged) |
 | `period_swap` | **782/782** | a deadline replaced with a different one |
 | `period_direction_flip` | **499/499** | 內 flipped to 後, or the reverse |
 | `real_period_direction` | **502/502** | the direction as written (must NOT be flagged) |
@@ -217,6 +222,9 @@ of 0/3,758 comes from rather than from a checker that simply flags less.
 **Also in every run, outside the twenty-four rows above:** `control` **3,758/3,758** (the correct-citation population
 the 0/3,758 is measured on), `wrong_amount` **3,758/3,758**,
 `bare_penalty_amount` **3,758/3,758**, `out_of_force` **3,758/3,758**,
+`altered_quote` **2,496/2,496** (one word changed inside 「」), `superseded_quote`
+**8/8** (the text an amendment has replaced), `verbatim_quote` **3,758/3,758** (the
+article quoted as it reads, which must NOT be flagged),
 `prose_prefix` **32/32**, `alias_typo` **2/2**, `fake_statute` **1/1** and
 `prefixed_statute_control` **3/3** (parse-only positive controls for
 `prefixed_statute`). `tests/test_published_numbers.py` checks every per-kind
@@ -225,7 +233,7 @@ figure the harness prints against this section.
 **Still not covered.** The 項 axis is verifiable for 1,836 of 3,758 articles;
 the other 1,922 are marked unverified because the official two-space indentation
 was flattened during ingestion, so paragraph existence cannot be derived. The 款
-axis is verifiable for 454; on the 28 whose 款 numbering restarts it catches
+axis is verifiable for 452; on the 30 whose 款 numbering restarts it catches
 only a 款 above every list and marks the rest unverified.
 Those are not failures being hidden — they are articles this claim does not
 speak for.
@@ -1757,6 +1765,53 @@ have matched, that real name is returned and the citation is flagged as absent.
 python -m pytest tests/test_verifier.py -q -k real_law   # 3 passed
 python -m legal_agent.evaluation.blindspots              # 21/25
 python -m legal_agent.evaluation.mutation                # all kinds 100%, controls 3758/3758
+```
+
+## §15 — what the first outside user found (2026-12-23)
+
+Someone installed the project from the README and used it cold. Ten defects came
+back; each was reproduced on 48087d0 before it was fixed. All figures here are a
+plain install, lexical only.
+
+| | 48087d0 | now |
+|---|---|---|
+| articles amended since the corpus was built, old text quoted as current (`superseded_quote`) | green, and the NEW fine was flagged | **8/8** flagged, with the date of the amendment |
+| one word turned around inside 「」 (`altered_quote`) | not checked | **2,496/2,496** flagged |
+| correct quotations flagged: 14 ways of writing one (half-width, Arabic numerals, ellipses, one sentence, quote before the article number…) | not checked | **0 of 47,951** |
+| five ways of asking about drunk driving | 道交§35 retrieved for none | first in all five |
+| retrieval recall, 168 sessions | 321/356 | 321/356 |
+| out-of-scope refused / in-scope falsely refused (§1 prints 2/15, measured with the index) | 16/20 · 1/15 | 16/20 · 1/15 |
+| judgments the page should cite, 38 questions | 87/100 | 87/100 |
+| the same, 12 held out | 22/29, 10/12 | 25/32, 11/12 |
+| planted errors caught, all kinds together | 31,123/31,123 | 33,627/33,627 |
+
+- **Superseded law.** Amendments lived in `amendments_v1.json` and only the 查法條
+  tab read them; `verify` and the retriever read the older rows of the database.
+  Both now go through `lookup.as_in_force`. `ghost_item` and its control went from
+  454 to 452 cases and the `*_multilist` pair from 28 to 30, because the amended
+  刑法§185-3 and 道交§73 have a second 款 list. The run is dated 2026-12-23 (`LAW_AS_OF`),
+  so the next amendment does not move a denominator by itself.
+- **Quotations.** A quotation is tied to an article number just before or after it
+  and compared word for word, ignoring punctuation, numeral style and 項款 marks;
+  「……」 may skip text. It runs only on quotations long enough to be the article's
+  wording. On the text stored in this repo (model answers, judgments, docs) it tied
+  154 quotations to an article and flagged 19; read one by one, all 19 differ from
+  the law.
+- **What it does not see.** The same change outside 「」 (the four blindspots stay
+  blind, 21/25). A changed word inside a parenthesis, 「（以下簡稱…）」: 5 of 3,177
+  altered sentences.
+- **Drunk driving.** 「被警察」 was a trigger for the stolen-goods articles, so a
+  driver stopped by the police was shown 民法§805. That trigger is gone, which is
+  also what the held-out gain comes from: a question that says 警察 had lost its
+  article to it.
+- **Not dated finely enough.** 道交§35 第6項 and 第15項 as amended apply from
+  2026-12-31, the rest of the article from 2026-10-31; the corpus dates the whole
+  article 10-31.
+
+```bash
+python -m legal_agent.evaluation.mutation                # 33,627/33,627, 0/3,758
+python -m legal_agent.evaluation.judgment_qa evals/judgment_qa_holdout_v1.json
+python -m pytest tests/test_verifier.py tests/test_retriever.py tests/test_dialogue.py -q
 ```
 
 ## More

@@ -331,6 +331,21 @@ def test_generic_ladder_offers_free_legal_help_before_litigation():
     assert text.index("法律扶助") < text.index("民事訴訟")
 
 
+def test_a_period_that_runs_for_somebody_else_is_not_the_readers_deadline():
+    """The insurer's two years against the driver, the years a revoked licence stays
+    revoked, and an injured worker's two years of treatment, which an unpaid-overtime
+    question was shown as its deadline."""
+    insurer = _Article("強制汽車責任保險法", "第29條",
+                       "前項保險人之代位權，自保險人為保險給付之日起，二年間不行使而消滅。")
+    licence = _Article("道路交通管理處罰條例", "第67條",
+                       "汽車駕駛人曾依第二項及前項規定吊銷駕駛執照，不得考領駕駛執照期間計達六年以上者，"
+                       "終身不得考領駕駛執照。")
+    injury = _Article("勞動基準法", "第59條",
+                      "但醫療期間屆滿二年仍未能痊癒，經指定之醫院診斷，審定為喪失原有工作能力，"
+                      "雇主得一次給付四十個月之平均工資後，免除此項工資補償責任。")
+    assert _deadline_sentences([insurer, licence, injury]) == []
+
+
 if __name__ == "__main__":
     import pytest
 

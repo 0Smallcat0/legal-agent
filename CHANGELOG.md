@@ -31,6 +31,23 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
 
 ### Fixed
 
+What the first outside user found (RESULTS §15):
+
+- **Superseded law is flagged, not confirmed.** `verify` and the main answer read
+  the text the corpus was built with, so an old 酒駕 fine passed and the new one was
+  flagged. Both now use the amended text from the day it applies, and the reason
+  names the date.
+- **A quotation inside 「」 is compared word for word.** 「不得逾二個月」 quoted as
+  「得逾二個月」 used to pass.
+- **Drunk-driving questions find 道交§35 and 刑法§185-3**, not the articles on lost
+  property; so do questions about driving on drugs. 特休 finds 勞基§38.
+- Periods that are not the reader's deadline (an insurer's, an employer's, a revoked
+  licence's) are no longer shown as one.
+- 「請幫我分析」 gives the analysis at once and is not recorded as a fact of the case.
+- 「我騎車被汽車撞到」 is a traffic case, and the steps mention 強制險.
+- With no model, the page no longer points at a 實務見解 list that is not there.
+- The README says what `as_of` can and cannot do, counts 22 planted kinds instead of
+  24 rows, and installs in a virtual environment. `.[dev,demo]` is what the tests need.
 - **The shipped judgments no longer name anyone.** The names of 19 people, two of
   them children, and one street address stood in the 主文 of 20 judgments. They
   read ○○ now; awards, citations and outcomes are unchanged in all 435. A

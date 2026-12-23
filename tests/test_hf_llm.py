@@ -46,6 +46,15 @@ def test_space_quota_error_renders_the_no_model_page(monkeypatch):
     assert "第" not in text.split("「分析研判」")[1]          # no citation invented on failure
 
 
+def test_the_no_model_page_points_at_no_list_that_is_not_there():
+    """It said 「見右欄所列實務見解來源」; the right column has no such list."""
+    import app
+    from legal_agent.anti_hallucination.answer_structure import split_sections
+
+    practice = split_sections(app._stub_llm("prompt"))[1]
+    assert app._clean_section("實務見解(非法律明文)", practice) == "(無)"
+
+
 def test_a_gpu_worker_error_reaches_the_page_with_its_message(monkeypatch):
     # ZeroGPU forwards only the class name of a worker exception unless it is a
     # gr.Error; the deployed page read 「模型這次沒有執行('RuntimeError')」.

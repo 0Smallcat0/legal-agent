@@ -4,7 +4,9 @@
 Extracts BOTH citation forms and checks each against the corpus:
   (1) 條-style: 法規名稱 + 第X條 [+ 第X項/第X款]
   (2) 文號-style: ...第X號 (函釋 / 行政實務見解 / 具名實務見解), keyed by 文號
-Three axes per citation: (a) exists, (b) content-match, (c) in-force. PLUS a
+Three axes per citation: (a) exists, (b) content-match (figures, periods, and
+any 「…」 quotation word for word), (c) in-force. An article amended after the
+corpus was built is checked against its amended text from the day that applies. PLUS a
 位階誤植 check: a 實務見解-tier source (rank 4-5) presented inside the 「法律明文」
 section is flagged. On ANY failure -> flag + attach the corpus verbatim; never
 delete/regenerate (spec §2.3). PURE function; structural checks need no LLM.
@@ -30,6 +32,14 @@ from legal_agent.anti_hallucination.answer_structure import (
     ANALYSIS_HEADING,
     PRACTICE_HEADING,
 )
+from legal_agent.anti_hallucination.quote_check import (
+    attributed_after,
+    attributed_before,
+    is_verbatim,
+    misquoted,
+    quotations,
+)
+from legal_agent.data.lookup import amendments, as_in_force
 from legal_agent.data.models import Statute
 
 
@@ -728,15 +738,77 @@ def _anaphora_parent(statute_id: str, known_ids: set[str]) -> str:
     return parents[0] if len(parents) == 1 else statute_id
 
 
-def _slices(statute_id, article_no, retrieved_context, conn):
+def _stored_slices(statute_id, article_no, conn) -> list[Statute]:
+    rows = conn.execute(
+        f"SELECT {_COLS} FROM statutes WHERE statute_id = ? AND article_no = ?",
+        (statute_id, article_no),
+    ).fetchall()
+    return [Statute(r[0], r[1], r[2], r[3], r[4], r[5], r[6]) for r in rows]
+
+
+def _slices(statute_id, article_no, retrieved_context, conn, as_of_date=None):
+    """The article's versions, an amendment in force on `as_of_date` applied."""
     if conn is not None:
-        rows = conn.execute(
-            f"SELECT {_COLS} FROM statutes WHERE statute_id = ? AND article_no = ?",
-            (statute_id, article_no),
-        ).fetchall()
-        return [Statute(r[0], r[1], r[2], r[3], r[4], r[5], r[6]) for r in rows]
-    return [s for s in retrieved_context
-            if s.statute_id == statute_id and s.article_no == article_no]
+        found = _stored_slices(statute_id, article_no, conn)
+    else:
+        found = [s for s in retrieved_context
+                 if s.statute_id == statute_id and s.article_no == article_no]
+    day = date.fromisoformat(as_of_date) if as_of_date else None
+    return [as_in_force(s, day) for s in found]
+
+
+def _other_version(source: Statute, conn) -> tuple[str, str] | None:
+    """(text, what to tell the reader) of the version of an amended article that
+    does NOT apply: the one it replaced, or the one that is not in force yet."""
+    row = amendments().get((source.statute_id, source.article_no))
+    if row is None:
+        return None
+    if source.content != row["content"]:
+        when = f"自 {row['in_force_from']} 起才施行" if row["in_force_from"] else "還沒定施行日期"
+        return row["content"], f"這段話和修正後的新條文相符,但新條文{when}"
+    if conn is None:
+        return None
+    replaced = [s for s in _stored_slices(source.statute_id, source.article_no, conn)
+                if s.effective_to is None and s.content != row["content"]]
+    if not replaced:
+        return None
+    return replaced[0].content, (
+        f"這一條已經修正,新條文自 {row['in_force_from']} 起施行;這段話和修正前的舊條文相符"
+    )
+
+
+def _attributed_quotes(text: str, found) -> dict[int, list[tuple[str, bool, list[Citation], int]]]:
+    """citation position -> [(quotation, recited as the article's text, the other
+    citations it could belong to, where it starts)]. A quotation belongs to the article number
+    right before it (第7條規定:「…」), else to the one right after it
+    (「…」(第7條)), else to the last one before it in the same sentence."""
+    quotes = quotations(text)
+    if not quotes:
+        return {}
+    outside = [(c, pos, pos + len(c.raw)) for c, pos in found
+               if c.article_no and not any(s <= pos < e for s, e, _ in quotes)]
+    bound: dict[int, list[tuple[str, bool, list[Citation], int]]] = {}
+    for start, end, inside in quotes:
+        before = [x for x in outside if x[2] <= start]
+        after = [x for x in outside if x[1] >= end]
+        owner, tie = None, ""
+        if before:
+            gap = text[before[-1][2]: start]
+            for s, e, _ in reversed(quotes):          # 第7條規定:「…」、「…」
+                if before[-1][2] <= s and e <= start:
+                    gap = gap[: s - before[-1][2]] + gap[e - before[-1][2]:]
+            tie = attributed_after(gap)
+            if tie or not (_CROSSREF_RE.search(gap) or any(ch in gap for ch in _SENTENCE_BOUNDARY)):
+                owner = before[-1]
+        if not tie and after and attributed_before(text[end: after[0][1]]):
+            owner = after[0]
+        if owner is None:
+            continue
+        left = max(text.rfind(ch, 0, start) for ch in "。！？!?\n")
+        others = [c for c, s, _ in outside if s > left and s != owner[1] and (
+            s < start or not any(ch in text[end: s] for ch in _SENTENCE_BOUNDARY))]
+        bound.setdefault(owner[1], []).append((inside, tie == "says", others, start + 1))
+    return bound
 
 
 def _quoted_in_retrieved(citation: Citation, retrieved_context: list[Statute]) -> bool:
@@ -904,6 +976,16 @@ def verify_answer(
             if prev_end is not None and not _CLAUSE_BREAK_RE.search(answer_text, prev_end, pos):
                 continue
         article_positions.append((pos, pos + len(c.raw)))
+    quotes = _attributed_quotes(answer_text, found)
+    # An article quoted word for word may itself name a law the corpus lacks
+    # (道交條例第35條 names 陸海空軍刑法第54條). Those are the law's words, not
+    # the writer's citation.
+    recited_spans = [
+        (at, at + len(said))
+        for c, pos in found for said, _, _, at in quotes.get(pos, [])
+        if any(is_verbatim(said, s.content) for s in _slices(
+            c.statute_id, c.article_no, retrieved_context, conn, as_of_date))
+    ]
     for citation, pos in found:
         prev_end = max((e for s, e in article_positions if s < pos), default=None)
         next_start = min((s for s, _ in article_positions if s > pos), default=None)
@@ -921,14 +1003,16 @@ def verify_answer(
             ))
             continue
 
-        slices = _slices(citation.statute_id, citation.article_no, retrieved_context, conn)
+        slices = _slices(citation.statute_id, citation.article_no, retrieved_context, conn,
+                         as_of_date)
         if not slices and citation.inferred_id and citation.anaphora_kind == "explicit":
             # Fallback, not a redirect: the as-named statute is right in the
             # common case (a 辦法 citing 同法 about its own articles). Redirecting
             # unconditionally regressed anaphora_period 707/707 -> 701/707.
             parent = _anaphora_parent(citation.statute_id, known)
             if parent != citation.statute_id:
-                parent_slices = _slices(parent, citation.article_no, retrieved_context, conn)
+                parent_slices = _slices(parent, citation.article_no, retrieved_context, conn,
+                                        as_of_date)
                 if parent_slices:
                     citation = Citation(
                         raw=citation.raw, statute_id=parent, article_no=citation.article_no,
@@ -936,6 +1020,14 @@ def verify_answer(
                         inferred_id=citation.inferred_id, anaphora_kind=citation.anaphora_kind,
                     )
                     slices = parent_slices
+        if not slices and any(start <= pos < end for start, end in recited_spans):
+            results.append(VerificationResult(
+                citation, exists=False, content_match=True, in_force=False,
+                verbatim_source=None, flagged=False, unverified=True,
+                reason=(f"{citation.statute_id}{citation.article_no} "
+                        "是上面逐字引用的條文裡提到的其他法條,本次未另行查核"),
+            ))
+            continue
         if not slices and _quoted_in_retrieved(citation, retrieved_context):
             # Quoted verbatim inside a retrieved source (the 警察分工原則 names
             # 噪音管制法第8條), so not from memory — but the article itself was
@@ -987,6 +1079,24 @@ def verify_answer(
             content_match, cm_reason = _content_consistent(claim_scope, source.content)
             if content_match and _has_vague_amount(claim_scope):
                 axis_unverified = True
+        other = _other_version(source, conn or corpus_conn)
+        if not content_match and other and _content_consistent(claim_scope, other[0])[0]:
+            cm_reason = f"{other[1]}({cm_reason})"
+
+        # A quotation is compared word for word. Not when the version on file
+        # was not in force on the date: that one is flagged for the date.
+        for said, recited, others, _ in (quotes.get(pos, []) if in_force and content_match else []):
+            why = misquoted(said, source.content, recited=recited and not citation.inferred_id)
+            if not why or any(
+                is_verbatim(said, s.content)
+                for c in others
+                for s in _slices(c.statute_id, c.article_no, retrieved_context, conn, as_of_date)
+            ):
+                continue
+            content_match, cm_reason = False, why
+            if other and is_verbatim(said, other[0]):
+                cm_reason = f"{other[1]}({cm_reason})"
+            break
 
         # 項/款 existence, only for citations named here: an inherited id may
         # belong to a parent law whose numbering this content cannot speak to.
@@ -1039,6 +1149,9 @@ def verify_answer(
             reasons.append(
                 f"引用非現行有效版本(as_of={as_of_date or '現行'}; "
                 f"effective_to={source.effective_to})"
+                + (f"。資料庫只有這一條自 {source.effective_from} 起的版本,"
+                   f"查不到 {as_of_date} 當時的條文"
+                   if as_of_date and as_of_date < source.effective_from else "")
             )
         if not semantic_ok:
             reasons.append(sem_reason)

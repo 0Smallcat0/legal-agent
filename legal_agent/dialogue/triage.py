@@ -51,7 +51,7 @@ _OTHER = [
                       "雇主", "勞保", "責任制", "打工", "時薪", "離職"]),
     ("consumer", "消費", ["網購", "退貨", "退款", "賣家", "瑕疵", "蝦皮",
                          "消費", "訂金", "取消訂單"]),
-    ("traffic", "車禍", ["車禍", "擦撞", "追撞", "肇事", "強制險", "初判表"]),
+    ("traffic", "車禍", ["車禍", "擦撞", "追撞", "撞車", "車撞", "肇事", "肇逃", "強制險", "初判表"]),
     ("family", "家事", ["離婚", "扶養", "監護", "遺產", "繼承", "贍養"]),
     ("leak", "漏水", ["漏水", "滲水", "壁癌", "水管", "天花板"]),
     ("threat", "言語衝突/恐嚇", ["恐嚇", "威脅", "辱罵", "謾罵", "挑釁", "衝突", "罵", "嗆"]),
@@ -208,6 +208,14 @@ class TriageResult:
     urgent: bool = False
 
 
+# 「我騎車被汽車撞到受傷」 never says 車禍. A collision counts only with a vehicle in
+# the same clause: people also hit a table corner or a cupboard door.
+_CRASH = re.compile(
+    r"(?:車|騎|開)[^,，。.;；!！?？\n]{0,12}?撞(?!見|期)"
+    r"|撞(?:到|上|傷|倒|死|斷|壞|爛)[^,，。.;；!！?？\n]{0,6}車"
+)
+
+
 def _hits(low: str, keywords: list[str]) -> bool:
     return any(kw in low for kw in keywords)
 
@@ -227,7 +235,7 @@ def classify(message: str) -> TriageResult:
     if _hits(low, _NOISE):
         return TriageResult("noise", "noise")
     for cat, label, keywords in _OTHER:
-        if _hits(low, keywords):
+        if _hits(low, keywords) or (cat == "traffic" and _CRASH.search(low)):
             # No message: the dialogue layer acknowledges the domain in one line,
             # without explaining the system's own plumbing.
             return TriageResult("other", f"other:{cat}", label=label)
