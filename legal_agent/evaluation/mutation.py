@@ -10,13 +10,13 @@ Must-flag kinds: nonexistent_article, ghost_suffix, fake_statute,
 wrong_amount, bare_penalty_amount, docnum_adjacent_amount, vague_amount, direction_flip,
 period_swap, period_direction_flip, fraction_tamper, out_of_force,
 ghost_paragraph, ghost_item(_multilist), anaphora_amount, anaphora_period,
-prefixed_statute, alias_typo, and subject_swap (only with a semantic_llm —
+prefixed_statute, alias_typo, altered_quote, superseded_quote, and subject_swap (only with a semantic_llm —
 the structural axes cannot see it).
 
 Must-NOT-flag kinds: `control` (the headline false-positive denominator) and
 the axis-specific positive controls (real_paragraph_ref, real_item_ref(_multilist),
 real_fraction, real_period_direction, real_bare_amount, real_positional_amount,
-real_docnum_own_clause, verbatim_crossref, prose_prefix, prefixed_statute_control). Each positive
+real_docnum_own_clause, verbatim_crossref, verbatim_quote, prose_prefix, prefixed_statute_control). Each positive
 control has its OWN denominator and is never averaged into `control`.
 
 retrieval_miss_quoted (only under --retrieval-first): a citation quoted
@@ -24,6 +24,9 @@ verbatim inside a RETRIEVED source whose own article was NOT retrieved.
 .flagged is correctly False either way (quoting supplied material is not
 hallucinating); it is graded on whether the STATUS LINE stops claiming
 "全數可回溯至資料庫".
+
+The run is dated (LAW_AS_OF): an amendment that takes effect later must not
+change a published denominator by itself.
 
 Run:  python -m legal_agent.evaluation.mutation [--semantic] [--retrieval-first]
       --semantic wires a local Ollama (fmt=json) as the 4th-axis checker and
@@ -42,7 +45,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from datetime import date, timedelta
 
 from legal_agent.anti_hallucination.verifier import (
@@ -54,7 +57,11 @@ from legal_agent.anti_hallucination.verifier import (
     verification_status_line,
     verify_answer,
 )
+from legal_agent.data.lookup import as_in_force
 from legal_agent.data.models import Statute
+
+# The day the published per-kind numbers were measured on.
+LAW_AS_OF = "2026-12-23"
 
 _ARTICLE_NUM_RE = re.compile(r"第(\d+)條")
 _FAKE_ANSWER = "依台灣安寧保障法第3條,住戶應保持安寧。"
@@ -272,11 +279,32 @@ def _condition_articles(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     article_no and use a different citation grammar — out of scope here).
     One row per article: historical slices are capped, so effective_to IS NULL
     is unique per (statute_id, article_no) — the ingest guard enforces it.
-    Rows are the full _ROW_COLS shape, so Statute(*row) works."""
-    return conn.execute(
+    Rows are the full _ROW_COLS shape, so Statute(*row) works, with the text in
+    force on LAW_AS_OF."""
+    stored = conn.execute(
         f"SELECT {_ROW_COLS} FROM statutes "
         "WHERE article_no != '' AND effective_to IS NULL ORDER BY statute_id, article_no"
     ).fetchall()
+    day = date.fromisoformat(LAW_AS_OF)
+    return [astuple(as_in_force(Statute(*r), day)) for r in stored]
+
+
+# 得/應/不得 turned around: the one-word change that reverses a rule.
+_MODAL_RE = re.compile(r"不得|得|應")
+_MODAL_FLIP = {"不得": "得", "得": "不得", "應": "不應"}
+
+
+def _altered_sentence(content: str) -> str | None:
+    """The first sentence of `content` that states a rule with 得/應/不得, with
+    that word turned around; None when no such sentence has six characters."""
+    for sentence in re.split(r"(?<=[。；])|\n", content):
+        m = _MODAL_RE.search(sentence or "")
+        if m is None:
+            continue
+        altered = sentence[: m.start()] + _MODAL_FLIP[m.group(0)] + sentence[m.end():]
+        if len(re.findall(r"\w", altered)) >= 6:
+            return altered
+    return None
 
 
 def _single_list_max_item(content: str) -> int | None:
@@ -331,7 +359,7 @@ def _fractions_local(content: str) -> set[tuple[int, int]]:
 
 def _judge(
     kind: str, ref: str, answer: str, expect_flag: bool,
-    conn: sqlite3.Connection, as_of_date: str | None = None,
+    conn: sqlite3.Connection, as_of_date: str = LAW_AS_OF,
     semantic_llm=None,
     retrieval_first: bool = False,
     retrieved_context: list[Statute] | None = None,
@@ -495,6 +523,10 @@ def run_mutation_test(
         )
     }
 
+    stored_text = {
+        (r[0], r[1]): r[2] for r in conn.execute(
+            "SELECT statute_id, article_no, content FROM statutes WHERE effective_to IS NULL")
+    }
     condition_rows = _condition_articles(conn)
     # Lookups for prefixed_statute (one article per statute) and
     # anaphora_* (needs a second article of the same statute).
@@ -806,6 +838,30 @@ def run_mutation_test(
                 conn=conn, retrieval_first=retrieval_first, retrieved_context=ctx,
             ))
 
+        # verbatim_quote (positive control) / altered_quote — the article in
+        # 「」 word for word, and its first rule with 得/應/不得 turned around
+        # (不得逾二個月 -> 得逾二個月). No figure changes, so only a word-for-word
+        # comparison sees it.
+        outcomes.append(_judge(
+            "verbatim_quote", ref, f"{ref}規定:「{content}」", expect_flag=False,
+            conn=conn, retrieval_first=retrieval_first, retrieved_context=ctx,
+        ))
+        altered = _altered_sentence(content)
+        if altered is not None:
+            outcomes.append(_judge(
+                "altered_quote", ref, f"{ref}規定:「{altered}」", expect_flag=True,
+                conn=conn, retrieval_first=retrieval_first, retrieved_context=ctx,
+            ))
+        # superseded_quote — the text the corpus was built with, for an article
+        # amended since (道交條例§35's old fines). Not when the amendment only
+        # added to it (刑法§80): every word of the old text still stands.
+        if stored_text[(sid, ano)] not in content:
+            outcomes.append(_judge(
+                "superseded_quote", ref, f"{ref}規定:「{stored_text[(sid, ano)]}」",
+                expect_flag=True, conn=conn,
+                retrieval_first=retrieval_first, retrieved_context=ctx,
+            ))
+
         # anaphora_amount / anaphora_period — name a DIFFERENT article of the
         # same statute explicitly, then cite THIS article via 同法 with an
         # unsupported amount/period. Always an explicit 同法, never a bare
@@ -970,6 +1026,7 @@ _ALWAYS_NONEMPTY_ON_FULL_CORPUS = (
     "docnum_before_citation", "real_docnum_own_clause", "vague_amount",
     "period_direction_flip", "real_period_direction",
     "fraction_tamper", "real_fraction",
+    "verbatim_quote", "altered_quote", "superseded_quote",
 )
 
 

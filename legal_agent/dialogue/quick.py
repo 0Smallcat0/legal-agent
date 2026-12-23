@@ -35,7 +35,7 @@ HEADINGS = ("先講結論", "為什麼", "現在怎麼做")
 
 # The model first settles who is who, which article decides and what the exception
 # is, and only then writes. Asked for the answer at once it put a conclusion first
-# that its own reasons contradicted (evals/RESULTS.md §15).
+# that its own reasons contradicted (evals/RESULTS.md §16).
 ANSWER = "【回答】"
 PROMPT = """你在幫一個沒有法律背景的臺灣人看懂自己的處境。只根據下面的條文{and_reference}回答他的問題。
 

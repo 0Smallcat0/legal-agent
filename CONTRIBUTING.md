@@ -84,7 +84,7 @@ python -m legal_agent.evaluation.judge_direction                  # four local L
 ## Running it
 
 ```bash
-pip install -r requirements.txt
+pip install ".[dev,demo]"           # what CI installs; the tests import Gradio
 python -m pytest -q                 # no network, no API key
 python app.py                       # web demo, builds the corpus on first run
 ```

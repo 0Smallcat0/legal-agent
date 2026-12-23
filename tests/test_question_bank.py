@@ -99,6 +99,6 @@ def test_words_alone_suggest_a_prepared_answer_and_never_decide(prepared):
 
 
 def test_the_match_is_shown_as_it_was_measured(prepared):
-    # evals/RESULTS.md §15 was measured at this level; a looser one shows wrong answers
+    # evals/RESULTS.md §16 was measured at this level; a looser one shows wrong answers
     assert prepared_mod.SURE >= .94
     assert len(prepared.items) == 352

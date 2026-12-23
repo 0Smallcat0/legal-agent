@@ -31,6 +31,7 @@ from rank_bm25 import BM25Okapi
 from legal_agent import config
 from legal_agent.config import DB_PATH
 from legal_agent.data.database import connect
+from legal_agent.data.lookup import amendments, as_in_force
 from legal_agent.data.models import Statute
 
 jieba.setLogLevel(logging.WARNING)  # silence the one-time dict-build chatter
@@ -90,6 +91,9 @@ def _load_in_force(conn: sqlite3.Connection, as_of_date: str | None) -> list[Sta
     Mirrors the canonical time-slice predicate in data/schema.sql:
         effective_from <= :as_of AND (effective_to IS NULL OR :as_of < effective_to)
     With no date, "in force" means the current slice (effective_to IS NULL).
+    An article amended after the corpus was built carries its amended text from
+    the day that text applies (data/lookup.py), so a superseded version is
+    neither ranked nor shown.
     """
     if as_of_date is None:
         rows = conn.execute(
@@ -102,7 +106,8 @@ def _load_in_force(conn: sqlite3.Connection, as_of_date: str | None) -> list[Sta
             "AND (effective_to IS NULL OR :as_of < effective_to)",
             {"as_of": as_of_date},
         ).fetchall()
-    return [_row_to_statute(r) for r in rows]
+    day = date.fromisoformat(as_of_date) if as_of_date else None
+    return [as_in_force(_row_to_statute(r), day) for r in rows]
 
 
 # 租賃住宅市場發展及管理條例's long leasing-INDUSTRY chapters (營業保證金,
@@ -246,7 +251,7 @@ def _retrieve_scored(
     # The USER'S OWN WORDS decide match / no-match; expansion only helps RANK.
     # Expanded terms in the inclusion set match shared boilerplate and turn
     # out-of-scope questions into confident answers.
-    query_tokens = _tokenize(query)
+    query_tokens = _tokenize(query + _in_statute_words(query))
     if not query_tokens:
         return []
     query_vocab = set(query_tokens)
@@ -267,6 +272,14 @@ def _retrieve_scored(
 
 
 # No per-statute cap on the window: measured and rejected (RESULTS.md §9).
+
+
+def _in_statute_words(text: str) -> str:
+    """「酒駕」 is 「酒精濃度」 in the statute: the same act, so it may match."""
+    if config.QUERY_EXPANSION != "on":
+        return ""
+    from legal_agent.retrieval.lexicon import in_statute_words
+    return "  " + in_statute_words(text)
 
 
 def _expand(text: str) -> str:
@@ -445,6 +458,15 @@ def _dense_fuse(
 
     def key_of(s: Statute) -> tuple[str, str, str]:
         return (s.statute_id, s.article_no, s.effective_from)
+
+    # The index is keyed by the stored slice. An amended article carries the
+    # amendment's date instead, so without this it would drop out of this channel.
+    amended = {
+        (c.statute_id, c.article_no): c.effective_from for c in candidates
+        if (row := amendments().get((c.statute_id, c.article_no)))
+        and row["in_force_from"] == c.effective_from
+    }
+    dense_keys = [(sid, art, amended.get((sid, art), since)) for sid, art, since in dense_keys]
 
     bm25_by_key = {key_of(s): (s, sc) for s, sc in bm25_ranked}
     candidate_by_key = {key_of(c): c for c in candidates}

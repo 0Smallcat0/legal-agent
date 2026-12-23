@@ -18,7 +18,7 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
      are checked when it is done and a sentence that fails is removed.
 - **A stronger model writes it**: `Qwen/Qwen3.5-9B` instead of Qwen2.5-7B. It first settles
   who is who, which article decides and which exception applies, out of sight, and then
-  answers. Better than the 7B in 15 of 21 blind comparisons (RESULTS §15). If it cannot be
+  answers. Better than the 7B in 15 of 21 blind comparisons (RESULTS §16). If it cannot be
   loaded, the Space uses the 7B.
 - Optional and off: with the owner's `OPENROUTER_API_KEY` a visitor whose GPU time is used up
   gets the written answer from a free outside model, and the page says that his question
@@ -27,7 +27,7 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
   everything else. One written answer now reserves 40 s instead of 60, so two or three
   fit into a day without an account, not one.
 - **Search in everyday words** (`retrieval/bank.py`): a governing article among the first
-  ten for 86 of 95 unseen real questions, 63 before (RESULTS §15). The 法規檢索 tab uses
+  ten for 86 of 95 unseen real questions, 63 before (RESULTS §16). The 法規檢索 tab uses
   it when no date is given; with a date it still searches the 18 laws whose earlier
   versions are kept.
 - With a local Ollama model or the ChatGPT mode the page works as before.
@@ -57,6 +57,23 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
 
 ### Fixed
 
+What the first outside user found (RESULTS §15):
+
+- **Superseded law is flagged, not confirmed.** `verify` and the main answer read
+  the text the corpus was built with, so an old 酒駕 fine passed and the new one was
+  flagged. Both now use the amended text from the day it applies, and the reason
+  names the date.
+- **A quotation inside 「」 is compared word for word.** 「不得逾二個月」 quoted as
+  「得逾二個月」 used to pass.
+- **Drunk-driving questions find 道交§35 and 刑法§185-3**, not the articles on lost
+  property; so do questions about driving on drugs. 特休 finds 勞基§38.
+- Periods that are not the reader's deadline (an insurer's, an employer's, a revoked
+  licence's) are no longer shown as one.
+- 「請幫我分析」 gives the analysis at once and is not recorded as a fact of the case.
+- 「我騎車被汽車撞到」 is a traffic case, and the steps mention 強制險.
+- With no model, the page no longer points at a 實務見解 list that is not there.
+- The README says what `as_of` can and cannot do, counts 22 planted kinds instead of
+  24 rows, and installs in a virtual environment. `.[dev,demo]` is what the tests need.
 - **The shipped judgments no longer name anyone.** The names of 19 people, two of
   them children, and one street address stood in the 主文 of 20 judgments. They
   read ○○ now; awards, citations and outcomes are unchanged in all 435. A

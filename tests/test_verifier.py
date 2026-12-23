@@ -888,5 +888,87 @@ def test_a_docnum_before_the_citation_is_still_extracted(live_conn):
     assert "全數可回溯" not in verification_status_line(results)
 
 
+# ── superseded text, and quotations compared word for word ──────────────────
+_OLD_FINE = "依道路交通管理處罰條例第35條,機車駕駛人處新臺幣一萬五千元以上九萬元以下罰鍰。"
+_NEW_FINE = "依道路交通管理處罰條例第35條,機車駕駛人處新臺幣一萬八千元以上十二萬元以下罰鍰。"
+
+
+@pytest.mark.parametrize("as_of", [None, "2026-10-31", "2026-12-23"])
+def test_the_fine_an_amendment_replaced_is_flagged_and_the_new_one_is_not(as_of, live_conn):
+    """道交條例§35 was amended on 2026-10-31 after the corpus was built: quoting the
+    OLD fine came out green and quoting the current one was flagged."""
+    old = verify_answer(_OLD_FINE, [], as_of_date=as_of, conn=live_conn)[0]
+    assert old.flagged is True
+    assert "已經修正" in old.reason and "2026-10-31" in old.reason
+    assert "十二萬元" in old.verbatim_source        # the reader is shown the law of today
+    assert verify_answer(_NEW_FINE, [], as_of_date=as_of, conn=live_conn)[0].flagged is False
+
+
+def test_before_the_amendment_the_old_fine_stands_and_the_new_one_is_early(live_conn):
+    day = "2026-10-30"
+    assert verify_answer(_OLD_FINE, [], as_of_date=day, conn=live_conn)[0].flagged is False
+    new = verify_answer(_NEW_FINE, [], as_of_date=day, conn=live_conn)[0]
+    assert new.flagged is True and "2026-10-31 起才施行" in new.reason
+
+
+def test_a_date_before_the_stored_version_says_the_corpus_cannot_show_that_text(live_conn):
+    got = verify_answer("依勞動基準法第24條,雇主應給付加班費。", [], as_of_date="2024-06-01",
+                        conn=live_conn)[0]
+    assert got.in_force is False and got.flagged is True
+    assert "查不到 2024-06-01 當時的條文" in got.reason
+
+
+@pytest.mark.parametrize("answer", [
+    # one word dropped, one word swapped, one word added
+    "依租賃住宅市場發展及管理條例第7條:「押金之金額,得逾二個月之租金總額。」",
+    "依租賃住宅市場發展及管理條例第7條規定:「押金之金額,應逾二個月之租金總額。」",
+    "民法第184條第1項前段明定「因故意或過失,不法侵害他人之利益者,負損害賠償責任」。",
+    "依民法第793條,「土地所有人於他人之土地有瓦斯侵入時,不得禁止之。」",
+    # the quotation stands before the article number
+    "「押金之金額,得逾二個月之租金總額」(租賃住宅市場發展及管理條例第7條)",
+    # an omission does not cover an altered half
+    "民法第184條規定:「因故意或過失……者,不負損害賠償責任。」",
+    # another article's text
+    "民法第184條規定:「押金之金額,不得逾二個月之租金總額。」",
+])
+def test_an_altered_quotation_is_flagged(answer, live_conn):
+    got = verify_answer(answer, [], conn=live_conn)[0]
+    assert got.flagged is True and "引號裡的文字" in got.reason
+
+
+@pytest.mark.parametrize("answer", [
+    # half- and full-width punctuation, none at all, and Arabic figures
+    "依租賃住宅市場發展及管理條例第7條:「押金之金額,不得逾二個月之租金總額。」",
+    "依租賃住宅市場發展及管理條例第7條:「押金之金額，不得逾２個月之租金總額」",
+    "依租賃住宅市場發展及管理條例第7條規定「押金之金額不得逾2個月之租金總額」。",
+    # part of a sentence, and an omission
+    "民法第184條所稱「不法侵害他人之權利」,指侵害權利而言。",
+    "民法第184條規定:「因故意或過失……負損害賠償責任。」",
+    "「因故意或過失,不法侵害他人之權利者,負損害賠償責任」(民法第184條)",
+    # a term, the user's own words, and somebody else's sentence
+    "依民法第184條,你有「侵權行為損害賠償請求權」。",
+    "民法第184條可以用在「樓上把水管弄破,漏到我家,他不肯賠」這種情況。",
+    "房東說「押金要收多少我決定,這是行情」,但租賃住宅市場發展及管理條例第7條有上限。",
+])
+def test_a_faithful_quotation_or_a_quoted_term_is_not_flagged(answer, live_conn):
+    got = verify_answer(answer, [], conn=live_conn)[0]
+    assert got.flagged is False, got.reason
+
+
+def test_a_law_named_inside_a_verbatim_quotation_is_not_the_writers_citation(live_conn):
+    """刑法§185-3 itself names 陸海空軍刑法第54條, which the corpus does not hold."""
+    text = live_conn.execute(
+        "SELECT content FROM statutes WHERE statute_id='道路交通管理處罰條例' AND article_no='第92條'"
+    ).fetchone()
+    assert text
+    from legal_agent.data.lookup import amendments
+
+    law = amendments()[("中華民國刑法", "第185-3條")]["content"]
+    results = verify_answer(f"中華民國刑法第185-3條規定:「{law}」", [], as_of_date="2026-12-23",
+                            conn=live_conn)
+    assert not [r.reason for r in results if r.flagged]
+    assert any(r.unverified and "陸海空軍刑法" in r.citation.statute_id for r in results)
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

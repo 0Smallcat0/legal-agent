@@ -209,8 +209,10 @@ _LOSES_RIGHT = ("時效", "不行使", "消滅", "屆滿")
 # A period that is merely a window to do something in. Kept, but ranked below.
 _PLAIN_PERIOD = ("以內", "期間", "逾期")
 # 消保法§11-1's 「三十日以內之合理期間，供消費者審閱」 is a period the SELLER owes,
-# not a deadline the reader can miss.
-_NOT_A_DEADLINE = ("審閱",)
+# not a deadline the reader can miss. Nor is the insurer's own clock against the
+# driver (強制險§29), how long a revoked licence stays revoked (道交§67), or the
+# two years of treatment after which an employer may pay a lump sum (勞基§59).
+_NOT_A_DEADLINE = ("審閱", "保險人之代位權", "不得考領", "醫療期間屆滿")
 
 
 # Things a person says they already have, so the first rung names THEIR evidence.
