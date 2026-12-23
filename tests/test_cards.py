@@ -107,8 +107,8 @@ def test_an_unfinished_text_shows_nothing(text):
 
 
 def test_a_space_can_be_the_full_stop():
-    assert cards.questions("公告被撕下 對方承認了 我去提告了 這樣算犯罪嗎 對方不出面會怎樣") == [
-        "我去提告了,這樣算犯罪嗎", "這樣算犯罪嗎,對方不出面會怎樣"]
+    assert cards.questions("公告被撕下 對方承認了 我去提告了 這樣算犯罪嗎 對方可以不出面嗎") == [
+        "我去提告了,這樣算犯罪嗎", "這樣算犯罪嗎,對方可以不出面嗎"]
     assert cards.questions("我用 iPhone 15 拍的") == []
 
 
