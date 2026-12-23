@@ -9,13 +9,12 @@ import re
 import pytest
 
 import app
-from legal_agent.dialogue import outside, quick
+from legal_agent.dialogue import cards, outside
 from legal_agent.dialogue.flow import SessionState
 from legal_agent.retrieval import prepared as prepared_mod
 
 QUESTION = "退租後房東說牆壁髒了,要扣我兩個月押金,合理嗎?"
-WRITTEN = ("結論:房東不能沒有單據就扣押金。\n為什麼\n1. 民法第432條要求承租人保管租賃物。\n"
-           "2. 依民法第9999條,押金應加倍返還。\n现在怎么做\n1. 要求房東列出明細。")
+PICKED = "他是誰:房客,對方是房東\n問1:房東可以因為牆壁髒了扣我兩個月押金嗎\n選1:[1][2]\n"
 
 
 class Writer:
@@ -27,6 +26,8 @@ class Writer:
         yield from self.pieces
         if self.fail:
             raise self.fail
+
+    pick = stream
 
 
 @pytest.fixture(autouse=True)
@@ -58,8 +59,7 @@ def sure(monkeypatch, value=.99):
 def test_without_a_model_the_articles_come_with_their_plain_sentences():
     _pages, last = drive(QUESTION)
     assert "最相關的 10 條法律" in last[2] and "從不花錢到上法院的處理管道" in last[2]
-    assert last[2].count('<div class="law">') == 10
-    assert last[4]                                      # prepared questions to tap
+    assert "和你最像的情況" not in last[2]            # no embedding: words alone do not decide
 
 
 def test_a_used_up_quota_says_whose_limit_it_is_and_keeps_the_page(monkeypatch):
@@ -75,21 +75,45 @@ def test_another_failure_does_not_blame_the_quota(monkeypatch):
     assert "用完" not in last[2] and "再按一次" in last[2] and "最相關的" in last[2]
 
 
-def test_the_model_text_is_streamed_and_its_invented_article_removed(monkeypatch):
-    writer = Writer(WRITTEN[:20], WRITTEN[:60], WRITTEN)
+def shown_first(monkeypatch, *cards_shown):
+    """The search is not the subject here: these cards come first."""
+    real = cards.pool
+
+    def pool(found, latest=""):
+        rest = list(real(found, latest).values())
+        return dict(enumerate([*cards_shown, *rest], 1))
+
+    monkeypatch.setattr(cards, "pool", pool)
+
+
+WALL = cards.Card("退租時牆壁髒了,房東可以扣押金嗎?", "正常使用的髒舊不能扣。", (("民法", "第432條"),), ("拍下牆壁。", "申請調處。"))
+KEEP = cards.Card("押金多久要還?", "搬走並結清後就要還。", (("民法", "第455條"),), ("寫訊息定期限。", "申請調解。"))
+
+
+def test_only_checked_cards_are_shown_and_nothing_the_model_adds(monkeypatch):
+    shown_first(monkeypatch, WALL, KEEP)
+    text = "房東一定要賠你十倍,依民法第9999條。\n" + PICKED + "所以你不能要求退還。\n"
+    writer = Writer(text[:30], text[:-12], text)
     monkeypatch.setattr(app, "_SPACE_LLM", writer)
     pages, last = drive(QUESTION)
-    assert sum("還在寫" in p for p in pages if isinstance(p, str)) == 3
-    assert "第9999條" not in last[2] and "拿掉了 1 句" in last[2]
-    assert "現在怎麼做" in last[2]                        # simplified heading turned back
-    assert QUESTION in writer.prompts[0] and "【" in writer.prompts[0]
-    assert re.search(r"第9999條", last[1].last_answer) is None
+    pages = [p for p in pages if isinstance(p, str)]
+    assert any("正在比對" in p for p in pages) and any("還在找" in p and WALL.text in p for p in pages)
+    assert WALL.situation in last[2] and WALL.text in last[2] and KEEP.text in last[2] and "拍下牆壁" in last[2]
+    assert not any("9999" in p or "十倍" in p or "所以你不能" in p for p in pages)
+    assert QUESTION in writer.prompts[0] and WALL.text in last[1].last_answer
 
 
-def test_a_text_cut_off_half_way_is_still_checked(monkeypatch):
-    monkeypatch.setattr(app, "_SPACE_LLM", Writer(WRITTEN * 2, fail=RuntimeError("aborted")))
+def test_when_nothing_fits_the_page_says_so(monkeypatch):
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer("問1:房東要扣我兩個月押金合理嗎\n選1:無\n"))
     _, last = drive(QUESTION)
-    assert "第9999條" not in last[2] and "AI 針對你的情況寫的說明" in last[2]
+    assert app._NOTHING in last[2] and "最相關的 10 條法律" in last[2] and "和你最像的情況" not in last[2]
+
+
+def test_a_pick_cut_off_half_way_is_still_shown(monkeypatch):
+    shown_first(monkeypatch, WALL, KEEP)
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(PICKED, fail=RuntimeError("aborted")))
+    _, last = drive(QUESTION)
+    assert WALL.text in last[2] and app._FAILED not in last[2]
 
 
 def test_a_prepared_answer_needs_no_model_and_names_the_question(monkeypatch):
@@ -106,22 +130,21 @@ def test_a_prepared_answer_needs_no_model_and_names_the_question(monkeypatch):
 def test_not_my_question_gets_an_own_answer_without_it(monkeypatch):
     sure(monkeypatch)
     _, first = drive(QUESTION)
-    writer = Writer(WRITTEN)
+    writer = Writer(PICKED)
     monkeypatch.setattr(app, "_SPACE_LLM", writer)
     _, last = drive("", first[0], first[1], refused=first[5])
     assert len(writer.prompts) == 1 and first[5] not in last[4] and last[5] == ""
-    assert "AI 針對你的情況寫的說明" in last[2]
+    assert "和你最像的情況" in last[2]
 
 
 def test_a_tapped_question_shows_its_answer_and_can_be_followed_up(monkeypatch):
     item = prepared_mod.prepared().items[0]
     _, first = drive("", chosen=item["id"])
     assert item["q"] in first[2]
-    writer = Writer(WRITTEN)
+    writer = Writer(PICKED)
     monkeypatch.setattr(app, "_SPACE_LLM", writer)
     drive("那要去哪裡申請", first[0], first[1])
     assert item["q"] in writer.prompts[0] and "補充:那要去哪裡申請" in writer.prompts[0]
-    assert item["short"][:20] in writer.prompts[0]        # the earlier answer goes with it
 
 
 def test_every_update_fills_every_output():
@@ -149,30 +172,6 @@ def test_the_search_tab_uses_the_wide_search_only_without_a_date():
     assert "最相關的 10 條法律" not in app.explore_retrieval(QUESTION, "2024-01-01")
 
 
-def test_tidy_leaves_a_clean_text_alone():
-    text = "先講結論\n可以要求退還。\n\n為什麼\n1. 民法第432條。"
-    assert quick.tidy(text) == text
-
-
-def test_the_models_notes_never_reach_the_visitor(monkeypatch):
-    notes = "【判斷】\n提問的人是誰,對方是誰:房客,房東\n所以對提問的人有利還是不利:有利\n"
-    steps = ["【判", notes[:30], notes, notes + "【回", notes + "【回答】\n" + WRITTEN[:60], notes + "【回答】\n" + WRITTEN]
-    monkeypatch.setattr(app, "_SPACE_LLM", Writer(*steps))
-    pages, last = drive(QUESTION)
-    shown = [p for p in pages if isinstance(p, str)]
-    assert any("正在比對條文" in p for p in shown) and any("還在寫" in p for p in shown)
-    assert not any("提問的人是誰" in p or "判斷】" in p or "回答】" in p for p in shown)
-    assert "房東不能沒有單據就扣押金" in last[2]
-    assert "提問的人是誰" not in last[1].last_answer
-
-
-def test_visible_waits_for_the_answer_and_keeps_a_text_without_notes():
-    assert quick.visible("【") == quick.visible("【判斷】\n提問的人:房客") == quick.visible("【回") == ""
-    assert quick.visible("【判斷】\n有利\n【回答】\n先講結論\n可以。") == "先講結論\n可以。"
-    assert quick.visible("【判斷】\n有利\n回答:\n先講結論") == "先講結論"
-    assert quick.visible("先講結論\n可以。") == "先講結論\n可以。"
-
-
 def test_the_outside_model_is_off_without_the_owners_key(monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setattr(outside, "stream", lambda prompt: pytest.fail("a question left the Space"))
@@ -181,22 +180,24 @@ def test_the_outside_model_is_off_without_the_owners_key(monkeypatch):
     assert "次數用完了" in last[2]
 
 
-def test_with_the_key_it_writes_first_and_no_gpu_time_is_used(monkeypatch):
+def test_with_the_key_it_picks_first_and_no_gpu_time_is_used(monkeypatch):
+    shown_first(monkeypatch, WALL, KEEP)
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
-    monkeypatch.setattr(outside, "stream", lambda prompt: iter([WRITTEN[:60], WRITTEN]))
+    monkeypatch.setattr(outside, "stream", lambda prompt: iter([PICKED[:20], PICKED]))
     own = Writer(fail=RuntimeError("You have exceeded your GPU quota"))
     monkeypatch.setattr(app, "_SPACE_LLM", own)
     _, last = drive(QUESTION)
     assert not own.prompts
-    assert "用完了" not in last[2] and "房東不能沒有單據就扣押金" in last[2] and "第9999條" not in last[2]
+    assert "用完了" not in last[2] and WALL.text in last[2]
 
 
-def test_when_the_outside_model_fails_the_own_one_writes(monkeypatch):
+def test_when_the_outside_model_fails_the_own_one_picks(monkeypatch):
+    shown_first(monkeypatch, WALL, KEEP)
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
     monkeypatch.setattr(outside, "stream", Writer(fail=RuntimeError("429")).stream)
-    monkeypatch.setattr(app, "_SPACE_LLM", Writer(WRITTEN))
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(PICKED))
     _, last = drive(QUESTION)
-    assert "房東不能沒有單據就扣押金" in last[2]
+    assert WALL.text in last[2]
 
 
 def test_when_both_fail_the_visitor_reads_about_the_quota(monkeypatch):
@@ -232,8 +233,8 @@ def test_an_answer_may_move_from_thread_to_thread(monkeypatch):
     # The page's server runs each step on whichever thread is free; the check at the end reads the database.
     from concurrent.futures import ThreadPoolExecutor
 
-    text = "先講結論\n雇主要付加班費,做多久算多久。\n為什麼\n- 延長工作時間要加給工資。(勞動基準法第24條)\n" * 2
-    monkeypatch.setattr(app, "_SPACE_LLM", type("M", (), {"stream": staticmethod(lambda prompt: iter([text]))})())
+    shown_first(monkeypatch, WALL, KEEP)
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(PICKED))
     steps = app.quick_step("我在便利商店打工,店長說試用期三天沒有薪水", app._fresh_chat(), SessionState())
     pages = []
     while True:
@@ -242,12 +243,12 @@ def test_an_answer_may_move_from_thread_to_thread(monkeypatch):
         if step is None:
             break
         pages.append(step[2])
-    assert "做多久算多久" in pages[-1] and "還在寫" not in pages[-1]
+    assert WALL.text in pages[-1] and "還在找" not in pages[-1]
 
 
 @pytest.mark.parametrize("extra", [",我甚至想自殺", ",覺得活不下去了"])
 def test_someone_in_danger_reads_the_helpline_first_on_every_page(monkeypatch, extra):
-    for writer in (None, Writer(WRITTEN), Writer(fail=RuntimeError("quota"))):
+    for writer in (None, Writer(PICKED), Writer(fail=RuntimeError("quota"))):
         monkeypatch.setattr(app, "_SPACE_LLM", writer)
         pages, _ = drive(QUESTION + extra)
         pages = [p for p in pages if isinstance(p, str)]

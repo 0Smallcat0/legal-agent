@@ -10,7 +10,7 @@ import pytest
 
 import app
 from legal_agent.dialogue import quick
-from tests.test_quick_page import QUESTION, WRITTEN, Writer, _space, sure  # noqa: F401  (_space is a fixture)
+from tests.test_quick_page import PICKED, QUESTION, Writer, _space, sure  # noqa: F401  (_space is a fixture)
 
 
 def ask(message, case=None, chosen="", refused=""):
@@ -39,16 +39,16 @@ def test_every_function_the_page_calls_is_served():
 
 
 def test_the_articles_are_sent_once_while_the_text_grows(monkeypatch):
-    monkeypatch.setattr(app, "_SPACE_LLM", Writer(WRITTEN[:20], WRITTEN[:60], WRITTEN))
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(PICKED[:20], PICKED[:-8], PICKED))
     steps, held = ask(QUESTION)
     assert sum('<div class="law">' in s.get("tail", "") for s in steps) == 1
-    assert held["tail"].count('<div class="law">') == 10 and "AI 當場寫的" in held["top"]
+    assert held["tail"].count('<div class="law">') == 10 and "事先寫好" in held["top"]
     assert app._TAIL not in held["top"] + held["tail"] and held["offers"]
     assert held["case"]["text"] == QUESTION and held["case"]["last"]
 
 
 def test_the_case_comes_back_with_the_next_question(monkeypatch):
-    monkeypatch.setattr(app, "_SPACE_LLM", Writer(WRITTEN))
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(PICKED))
     _, first = ask(QUESTION)
     _, second = ask("那我要去哪裡申訴", first["case"])
     assert QUESTION in second["case"]["text"] and "申訴" in second["case"]["text"]
