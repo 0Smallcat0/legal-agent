@@ -26,6 +26,8 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
 - When a visitor's GPU time is used up, the page says whose limit it is and keeps
   everything else. One written answer now reserves 40 s instead of 60, so two or three
   fit into a day without an account, not one.
+- Visitors are answered side by side, up to twenty. Before, the second one waited until the
+  first one's answer was complete.
 - **Search in everyday words** (`retrieval/bank.py`): a governing article among the first
   ten for 86 of 95 unseen real questions, 63 before (RESULTS §16). The 法規檢索 tab uses
   it when no date is given; with a date it still searches the 18 laws whose earlier
