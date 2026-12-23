@@ -39,6 +39,11 @@ GPU_SECONDS = 60
 # against 60 s, so two or three fit into the 2 minutes.
 STREAM_TOKENS = 900
 STREAM_GPU_SECONDS = 40
+# The public page (dialogue/cards.py): the model only names the visitor's
+# questions and the numbers of the cards, 40-200 tokens. Admitted against 23 s,
+# so a visitor without an account gets five a day.
+PICK_TOKENS = 260
+PICK_GPU_SECONDS = 15
 # The plain answer (dialogue/plain_answer.py) makes a short call first, to name
 # articles; reserving 60 s for it would cost a visitor half his day.
 SHORT_TOKENS = 400
@@ -175,7 +180,10 @@ if spaces is not None:
         return SHORT_GPU_SECONDS if max_new_tokens <= SHORT_TOKENS else GPU_SECONDS
 
     _generate = spaces.GPU(duration=_gpu_seconds)(_generate)
-    _stream = spaces.GPU(duration=STREAM_GPU_SECONDS)(_stream)
+    def _stream_seconds(prompt: str, model_id: str, temperature: float, max_new_tokens: int) -> int:
+        return PICK_GPU_SECONDS if max_new_tokens <= PICK_TOKENS else STREAM_GPU_SECONDS
+
+    _stream = spaces.GPU(duration=_stream_seconds)(_stream)
 
 
 def hf_llm(
@@ -194,4 +202,5 @@ def hf_llm(
     llm.model_id = model_id
     llm.short = lambda prompt: _generate(prompt, model_id, temperature, SHORT_TOKENS)
     llm.stream = lambda prompt: _stream(prompt, model_id, temperature, STREAM_TOKENS)
+    llm.pick = lambda prompt: _stream(prompt, model_id, .1, PICK_TOKENS)
     return llm

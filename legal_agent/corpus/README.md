@@ -99,6 +99,9 @@ these files. The public page's search does (`retrieval/bank.py`, `retrieval/prep
 | `bank_vectors_v1_*.txt` | those questions and the articles as bge-m3 vectors, turned to 256 dimensions, int8, base64 (the Space's git refuses binaries) |
 | `bank_rank_v1.json` | the weights of the ranker |
 | `prepared_v1.json`, `prepared_vectors_v1.txt` | 352 everyday questions with their answers, other wordings, and look-alike questions the answer does not fit |
+| `cards_v1.json`, `cards_vectors_v1.txt` | 6,364 situations (`s`) with a direct answer (`t`), its articles (`a`) and two next steps (`n`), dated; the page shows them word for word and the model only picks which. Vector of a card: its situation + .6 of its answer |
 
-The sentences, questions and answers were written by a language model and are not law;
+The cards were written by a language model from the article text and read again by a second
+and third reader against the statutes; a law that changes makes its cards old, the date is
+in the file. The sentences, questions and answers were written by a language model and are not law;
 the page shows the article text beside them.

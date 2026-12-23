@@ -42,7 +42,7 @@ from legal_agent.data.bootstrap import ensure_corpus
 from legal_agent.data.database import connect
 from legal_agent.data.lookup import lookup_laws, timing_note
 from legal_agent.data.statute_text import mark_provisos
-from legal_agent.dialogue import outside, quick
+from legal_agent.dialogue import cards, outside, quick
 from legal_agent.dialogue.codex_llm import codex_llm, codex_path
 from legal_agent.dialogue.flow import (
     SessionState,
@@ -306,7 +306,7 @@ EMPTY_STATE_QUICK = """
   <ol>
     <li>常見的問題有寫好的答案,馬上看得到</li>
     <li>其他問題先列出最相關的法律,每一條都有一句白話說明</li>
-    <li>AI 再照這些條文,針對你的情況寫說明</li>
+    <li>AI 從事先核對過的說明裡,挑出和你最像的情況,再告訴你現在怎麼做</li>
   </ol>
 </div>
 """
@@ -876,33 +876,42 @@ def _backing_html(case: str, statutes, conn) -> str:
                   f'<div class="ladder">{ladder}</div></details>')
 
 
-def _written_html(text: str, status: str = "", removed: int = 0) -> str:
-    """The model's answer, whole or half-way."""
-    parts, title, lines = [], "", []
-    for line in [*text.split("\n"), None]:
-        if line is None or line.strip() in quick.HEADINGS:
-            body = "\n".join(lines).strip()
-            if body:
-                parts.append((f"<b>{escape(title)}</b>" if title else "") + f'<div class="b">{escape(body)}</div>')
-            title, lines = (line or "").strip(), []
-        else:
-            lines.append(line)
-    foot = (f'<div class="loading"><span class="spin"></span>{escape(status)}</div>' if status else
-            '<div class="why-ref">AI 當場寫的,可能有錯,以下面的條文為準。引用的條號已經逐條核對'
-            + (f",拿掉了 {removed} 句對不上的" if removed else "") + "。</div>")
-    return _card("AI 針對你的情況寫的說明", "".join(parts) + foot, "primary")
+def _picked_html(answer, status: str = "", picked: bool = True) -> str:
+    """Cards written and checked beforehand, each under the situation it was written for."""
+    rows = []
+    for card in answer.cards:
+        names = "、".join(law + no for law, no in card.articles)
+        rows.append(f'<b>{escape(card.situation or "相關的規定")}</b><div class="b">{escape(card.text)}'
+                    f' <span class="why-ref">({escape(names)})</span></div>')
+    if not rows:
+        return _card("你的情況", f'<div class="loading"><span class="spin"></span>{escape(status)}</div>', "primary") if status else ""
+    left = "、".join(f"「{q}」" for q in answer.left)
+    if left:
+        rows.append(f'<div class="note">你還問了{escape(left)}。這一點沒有寫好的說明,請看下面的條文。</div>')
+    if status:
+        rows.append(f'<div class="loading"><span class="spin"></span>{escape(status)}</div>')
+    else:
+        rows.append('<div class="why-ref">每一段都是事先寫好、拿官方條文核對過的;'
+                    + ("AI 只負責挑出和你最像的情況。" if picked else "這幾段是電腦按相近程度找的。")
+                    + "粗體字寫的情況和你不一樣時,答案就可能不同。</div>")
+    out = _card("和你最像的情況", "".join(rows), "primary")
+    if answer.steps and not status:
+        out += _card("現在怎麼做", "<ol>" + "".join(f"<li>{escape(x)}</li>" for x in answer.steps) + "</ol>")
+    return out
 
 
-_FAILED = "AI 這次沒有寫出說明"
+_NOTHING = ('<div class="note">沒有找到直接講你這種情況的說明,所以不替你下結論。下面是最接近的法律;'
+            '把發生了什麼事、你想要什麼多寫一兩句,會找得比較準。</div>')
+_FAILED = "AI 這次沒有挑出來"
 
 
 def _no_gpu_line(exc: Exception) -> str:
     reason = str(getattr(exc, "message", None) or exc)
     if "quota" in reason.lower():
-        return ('<div class="note">你今天的 AI 說明次數用完了。這是 Hugging Face 給每位訪客的每日額度:沒登入約 2 分鐘,'
-                '登入免費帳號約 5 分鐘。條文、白話說明和寫好的答案不受影響,可以一直問。</div>')
+        return ('<div class="note">你今天的 AI 次數用完了,下面是電腦按相近程度找的。這是 Hugging Face 給每位訪客的每日額度:沒登入約 2 分鐘,'
+                '登入免費帳號約 5 分鐘。寫好的答案和條文不受影響,可以一直問。</div>')
     print(f"stream failed: {exc!r}", flush=True)
-    return f'<div class="note">{_FAILED},再按一次「送出」可以重試。下面的條文和白話說明照樣可用。</div>'
+    return f'<div class="note">{_FAILED},再按一次「送出」可以重試。下面是電腦按相近程度找的。</div>'
 
 
 def _offers(found) -> list[str]:
@@ -967,7 +976,6 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
             yield history, state, care + _prepared_html(item, conn), "", _offers(found)[1:], item["id"]
             return
 
-        earlier = state.last_answer if more else ""
         state = SessionState(stage=Stage.READY_FOR_STAGE3, user_text=question)
         offers = _offers(found)
         said = "照同一件事接著回答,在右邊(手機在下面)。" if more else "找到的法律在右邊(手機在下面)。"
@@ -979,30 +987,38 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
                if any(s.statute_id in ("所得稅法", "遺產及贈與稅法") for s in found.statutes[:3]) else "")
         articles = _articles_html(found)
         tail = _TAIL + articles + tax + _backing_html(question, found.statutes, conn) + _NOT_ADVICE
-        writers = [w for w in (outside.stream if outside.ready() else None, getattr(_SPACE_LLM, "stream", None)) if w]
-        if not writers or not found.statutes:
-            yield history, state, far + tail, "", offers, ""
+        writers = [w for w in (outside.stream if outside.ready() else None, getattr(_SPACE_LLM, "pick", None)) if w]
+        choice = cards.pool(found, message if more else "")
+        if not writers or not choice:
+            answer = cards.nearest(found)
+            state.last_answer = answer.text()
+            yield history, state, far + _picked_html(answer, picked=False) + tail, "", offers, ""
             return
-        yield history, state, far + _written_html("", "AI 正在寫說明,先看下面的條文…") + tail, "", offers, ""
+        near = "、".join(f"「{card.situation}」" for card in list(choice.values())[:3] if card.situation)
+        yield history, state, far + _picked_html(cards.Answer(), f"正在比對最接近的情況:{near}…") + tail, "", offers, ""
+        answer, line = cards.Answer(), ""
         for i, writer in enumerate(writers):
-            text = ""
+            text, shown = "", 0
             try:
-                for text in writer(quick.prompt(found, earlier)):
-                    part = quick.visible(text)
-                    status = "還在寫…" if part else "正在比對條文和你的情況…"
-                    yield history, state, far + _written_html(quick.tidy(part), status) + tail, "", None, None
-            except Exception as exc:    # quota, queue, GPU: the page without it is complete
-                if len(quick.visible(text)) >= 80:
-                    break               # cut off half-way: what is there gets checked and shown
-                if i + 1 < len(writers):
-                    print(f"outside model failed, using the own one: {exc!r}", flush=True)
-                    continue
-                yield history, state, far + _no_gpu_line(exc) + tail, "", None, None
-                return
+                for text in writer(cards.prompt(found, choice)):
+                    part = cards.read(text, choice, question, done=False)
+                    if len(part.cards) > shown:
+                        shown = len(part.cards)
+                        yield history, state, far + _picked_html(part, "還在找…") + tail, "", None, None
+            except Exception as exc:    # quota, queue, GPU: what is there counts, or the nearest cards do
+                if not cards.read(text, choice, question).cards:
+                    if i + 1 < len(writers):
+                        print(f"outside model failed, using the own one: {exc!r}", flush=True)
+                        continue
+                    line = _no_gpu_line(exc)
+            answer = cards.read(text, choice, question)
             break
-        text, removed, _cited = quick.check(quick.tidy(quick.visible(text)), found, conn)
-        state.last_answer = text
-        yield history, state, far + (_written_html(text, removed=removed) if len(text) >= 40 else "") + tail, "", None, None
+        picked = bool(answer.cards)
+        if not picked:
+            answer = cards.nearest(found) if line else cards.Answer([], [])
+            line = line or _NOTHING
+        state.last_answer = answer.text()
+        yield history, state, far + line + _picked_html(answer, picked=picked) + tail, "", None, None
     finally:
         conn.close()
 
