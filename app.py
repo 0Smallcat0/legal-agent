@@ -621,6 +621,8 @@ def _consult_result_html(result) -> str:
             _assumptions_html(result)
             + _tier_bar("insufficient")
             + f'<div class="note">{escape(result.answer)}</div>'
+            + ('<div class="note">想知道怎麼合法少繳稅,請按上面的「合法節稅」。</div>'
+               if any(f"屬於{law}," in result.answer for law in ("所得稅法", "遺產及贈與稅法")) else "")
             + '<h4 class="blockhead">一般性處理順序(不涉法條)</h4>'
             + f'<div class="ladder">{escape(_clean_ladder(result.solution_text))}</div>'
         )

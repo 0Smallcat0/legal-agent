@@ -84,6 +84,17 @@ def test_veto_beats_a_high_score():
     assert grade_honesty([_STUB], [503.5]) == "normal"
 
 
+def test_an_immigration_question_is_not_answered_from_the_civil_code():
+    """2026-12-23, on the live demo: 「離婚後居留證會不會被取消」 came back 「充分」
+    with the divorce articles of 民法 and not a word about 入出國及移民法."""
+    query = "我是外籍配偶,離婚後居留證會不會被取消?可以依移民法繼續留在台灣嗎?"
+    assert absent_domain(query)[0] == "入出國及移民法"
+    assert "入出國及移民法" in insufficient_text(query)
+    # A foreigner's ordinary civil matter is still answered.
+    assert absent_domain("我是移工,有居留證,老闆沒給加班費") is None
+    assert absent_domain("我是外籍配偶,先生過世,我可以繼承房子嗎") is None
+
+
 def test_veto_only_ever_refuses():
     """It cannot promote a tier. A question with no absent-domain trigger is
     graded exactly as before — this keeps the change auditable to one direction.

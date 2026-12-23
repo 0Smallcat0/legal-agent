@@ -29,6 +29,14 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
 - The 15 tax statutes are a separate corpus (`tax_laws_v1.json`, 44 articles from
   the official download), so the counts for the civil-law corpus do not change.
 
+### Fixed
+
+- **A residence question is refused, not answered from 民法.** 「離婚後居留證會不會
+  被取消」 graded 「充分」 on the divorce articles. 入出國及移民法 is now one of the
+  laws the coverage gate knows it lacks, and the page names it.
+- A tax question typed into the main tab is still refused there, and now points to
+  the 合法節稅 tab.
+
 ## 0.3.0 — 2026-10-22
 
 The action ladder now says what suing would cost. It works the court track and
