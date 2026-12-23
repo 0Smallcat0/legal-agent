@@ -1903,10 +1903,27 @@ each judged blind by one of three separate Claude Opus judges who could open eve
 | page before: Qwen3.5-9B writes | 29 of 50 | 14 of 50 | 0 of 50 | 1.14 | 1.54 | 16 |
 | **page now**: Qwen3.5-9B picks | **0 of 50** | **0 of 50** | 5 of 50 | **1.46** | 0.82 | **34** |
 
-(With 0 of 50 the true rate is below 6 % at 95 % confidence. The best legal search-and-answer systems
-in [arXiv 2608.14210](https://arxiv.org/abs/2608.14210) are reported wrong in under 10 % of answers; other questions, other judges.)
+Then the page now, unchanged, on two more unseen sets (new questions, new judges):
 
-What it costs: a question nobody wrote a situation for gets the nearest one, and the reader has
+| page now | something the wrong way round | wrong article content | says nothing about the question |
+|---|---|---|---|
+| second set, 48 questions | 1 | 0 | 12 |
+| third set, 48 questions | 0 | 0 | 7 |
+| **all three sets, 146** | **1 (0.7 %; 95 % interval 0.1 to 3.8 %)** | **0** | **24 (16 %)** |
+
+The one: a man of 38 asked about military service and the answer left out that the duty ends at 36.
+That answer has been corrected since. The best legal search-and-answer systems
+in [arXiv 2608.14210](https://arxiv.org/abs/2608.14210) are reported wrong in under 10 % of answers; other questions, other judges.
+
+Three attempts to bring the 24 down were not taken:
+
+- picking per sub-question in two steps: worse on the questions used for tuning, not judged;
+- a reranker as a second look at the picks (second set): says nothing 12 -> 12, who stands where 1.29 -> 1.17;
+- the model also names the article that decides, shown in plain words (third set): says nothing 7 -> 4,
+  preferred 26 to 20, but 3 answers with something the wrong way round against 0. The bar set beforehand was 1.
+
+What it costs: about one question in six gets no answer to what was asked. A question nobody wrote
+a situation for gets the nearest one, and the reader has
 to see whether it fits. That is why the situation stands in bold above every answer. The judges were
 stricter than those of §16 (29 of 50 against 6 of 20 for the same old page), so only the two rows
 here can be compared. The cards were written and read by a language model, not by a lawyer.
