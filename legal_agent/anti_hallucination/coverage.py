@@ -39,6 +39,12 @@ ABSENT_DOMAINS: dict[str, tuple[str, ...]] = {
     "銀行法": ("匯兌", "外匯"),
     "證券交易法": ("內線交易", "上市公司", "未公開資訊"),
     "農業發展條例": ("農舍", "違章建築"),
+    # Not bare 「居留證」 or 「外籍」: a foreign worker's wage or a foreign spouse's
+    # inheritance is answered from the corpus.
+    "入出國及移民法": (
+        "移民法", "移民署", "永久居留", "居留許可", "居留權", "取消居留", "居留證會", "居留證被",
+        "驅逐出國", "強制出境", "歸化",
+    ),
     "政府採購法": ("政府採購", "標案", "不良廠商"),
 }
 
