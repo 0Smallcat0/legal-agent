@@ -4,7 +4,7 @@ Numbers here are copied from [`evals/RESULTS.md`](evals/RESULTS.md), which stays
 the single source; each entry names its section. How the project got to 0.1.0 is
 told in [`evals/HISTORY.md`](evals/HISTORY.md).
 
-## Unreleased
+## 0.4.0 — 2026-12-23
 
 ### Changed
 
