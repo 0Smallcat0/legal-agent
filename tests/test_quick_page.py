@@ -243,3 +243,20 @@ def test_an_answer_may_move_from_thread_to_thread(monkeypatch):
             break
         pages.append(step[2])
     assert "做多久算多久" in pages[-1] and "還在寫" not in pages[-1]
+
+
+@pytest.mark.parametrize("extra", [",我甚至想自殺", ",覺得活不下去了"])
+def test_someone_in_danger_reads_the_helpline_first_on_every_page(monkeypatch, extra):
+    for writer in (None, Writer(WRITTEN), Writer(fail=RuntimeError("quota"))):
+        monkeypatch.setattr(app, "_SPACE_LLM", writer)
+        pages, _ = drive(QUESTION + extra)
+        pages = [p for p in pages if isinstance(p, str)]
+        assert pages and all(p.startswith(app._CARE) for p in pages)
+    sure(monkeypatch)
+    pages, _ = drive(QUESTION + extra)
+    assert all(p.startswith(app._CARE) for p in pages if isinstance(p, str))
+
+
+def test_no_helpline_without_a_sign_of_danger():
+    pages, _ = drive(QUESTION + ",我對他死心了,想死心就好")
+    assert not any("1925" in p for p in pages if isinstance(p, str))
