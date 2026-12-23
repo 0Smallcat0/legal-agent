@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Legal Agent</title>
+<meta name="description" content="說出你遇到的事，馬上看到答案、適用的法條和白話說明。免費、不用註冊。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233a5f8a'/%3E%3Cpath d='M16 7v18M9 25h14M8 11h16M8 11l-3 7h6zM24 11l-3 7h6z' stroke='%23fff' stroke-width='2' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>
+{ const t = new URLSearchParams(location.search).get("__theme"); // Hugging Face passes the visitor's theme
+  if (t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark"); }
+</script>
+<style>
+:root {--border-color-primary:#dcdfe4; --body-text-color:#1d2229; --body-text-color-subdued:#5a6370;
+  --background-fill-secondary:#f4f5f7; --page:#fff; --btn:#3a5f8a; --btn-hover:#2f4f75; color-scheme:light}
+.dark {--border-color-primary:#3a3f47; --body-text-color:#e8eaed; --body-text-color-subdued:#a7afba;
+  --background-fill-secondary:#24282e; --page:#17191d; --btn:#4a72a3; --btn-hover:#5b83bd; color-scheme:dark}
+{{CSS}}
+:root {--fs-h1:24px; --fs-title:16.5px; --fs-body:15.5px; --fs-meta:13.5px}
+* {box-sizing:border-box}
+body {margin:0; background:var(--page); color:var(--body-text-color); font-size:var(--fs-body); line-height:1.75;
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; -webkit-text-size-adjust:100%}
+main, header, footer {max-width:800px; margin:0 auto; padding:0 16px}
+header {padding-top:18px}
+a {color:var(--acc-blue)}
+nav {display:flex; gap:2px; border-bottom:1px solid var(--border-color-primary); margin:16px 0 20px; overflow-x:auto; scrollbar-width:none}
+nav button {flex:0 0 auto; border:0; border-bottom:2px solid transparent; background:none; color:var(--muted); font:inherit; padding:9px 12px; min-height:44px; cursor:pointer}
+nav button[aria-selected=true] {color:var(--body-text-color); font-weight:600; border-bottom-color:var(--acc-blue)}
+nav button:hover {color:var(--body-text-color)}
+:focus-visible {outline:2px solid var(--acc-blue); outline-offset:2px}
+label {display:block; font-weight:600; margin-bottom:6px}
+textarea, input {width:100%; font:inherit; font-size:16px; color:inherit; background:var(--page); border:1px solid #868e99; border-radius:8px; padding:11px 13px; display:block}
+textarea {resize:vertical; line-height:1.7}
+textarea:focus, input:focus {outline:2px solid var(--acc-blue); outline-offset:0; border-color:transparent}
+.row {display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; align-items:flex-end}
+.btn {font:inherit; font-weight:600; min-height:44px; padding:8px 22px; border-radius:8px; border:1px solid #868e99; background:none; color:inherit; cursor:pointer}
+.btn:hover {background:var(--background-fill-secondary)}
+.btn.go {background:var(--btn); border-color:var(--btn); color:#fff}
+.btn.go:hover {background:var(--btn-hover)}
+.btn[disabled] {opacity:.55; cursor:default}
+.eg {margin:20px 0 0}
+.eg p {margin:0 0 2px; font-size:var(--fs-meta); color:var(--muted)}
+.eg button {display:block; width:100%; text-align:left; font:inherit; color:inherit; background:none; border:0; border-bottom:1px solid var(--border-color-primary); padding:10px 2px; min-height:44px; cursor:pointer; line-height:1.6}
+.eg button:hover {background:var(--background-fill-secondary)}
+.asked {font-weight:600; font-size:18px; line-height:1.6; margin:4px 0 8px; white-space:pre-wrap; overflow-wrap:anywhere}
+.out {margin:18px 0; overflow-wrap:anywhere}
+.out:empty {display:none}
+#past details {border-bottom:1px solid var(--border-color-primary); padding:10px 0; margin-bottom:8px}
+#past summary {cursor:pointer; color:var(--muted)}
+#form.next {border-top:1px solid var(--border-color-primary); padding-top:18px; margin-top:22px}
+.lead {margin:0 0 14px; color:var(--muted)}
+.loading {padding:12px 0}
+footer {padding-bottom:36px}
+[hidden] {display:none !important}
+</style>
+</head>
+<body>
+<header>
+{{HERO}}
+<nav role="tablist" aria-label="功能">
+  <button role="tab" data-tab="ask" aria-selected="true">法律諮詢</button>
+  <button role="tab" data-tab="tax" aria-selected="false">合法節稅</button>
+  <button role="tab" data-tab="cite" aria-selected="false">引用查核</button>
+  <button role="tab" data-tab="find" aria-selected="false">法規檢索</button>
+  <button role="tab" data-tab="stats" aria-selected="false">評測結果</button>
+</nav>
+</header>
+<main>
+<noscript><div class="note">這一頁需要開啟 JavaScript 才能回答。</div></noscript>
+
+<section id="ask" role="tabpanel">
+  <div id="past"></div>
+  <div class="asked" id="asked" hidden></div>
+  <div id="answer" aria-live="polite" aria-busy="false"><div id="top"></div><div id="tail"></div></div>
+  <form id="form">
+    <div class="eg" id="offers" hidden><p>這幾題已經有寫好的答案，跟你的一樣就點：</p><div></div></div>
+    <div class="row" id="notthis" hidden style="margin:0 0 16px"><button class="btn" type="button">不是這題，照我寫的回答</button></div>
+    <label for="msg" id="msglabel">把遇到的事寫下來，一兩句就好</label>
+    <textarea id="msg" rows="3" maxlength="4000" placeholder="例如：退租後房東不退押金"></textarea>
+    {{NOTICE}}
+    <div class="row"><button class="btn go" id="send">送出</button><button class="btn" type="button" id="reset" hidden>重新開始</button></div>
+  </form>
+  <div class="eg" id="examples"><p>或直接點一題</p>{{ASK_EXAMPLES}}</div>
+</section>
+
+<section id="tax" role="tabpanel" hidden>
+  <p class="lead">寫下你家的情況，會算出每一種合法省稅的方法能替你省多少、期限是哪天、要準備什麼、哪裡算越線。</p>
+  <form data-api="tax"><label for="taxq">你的情況</label>
+    <textarea id="taxq" rows="4" maxlength="4000" placeholder="{{TAX_PLACEHOLDER}}"></textarea>
+    <div class="row"><button class="btn go">算算看</button></div></form>
+  <div class="out" aria-live="polite" id="taxanswer"></div>
+  <div class="eg"><p>或直接點一個例子</p>{{TAX_EXAMPLES}}</div>
+</section>
+
+<section id="cite" role="tabpanel" hidden>
+  <p class="lead">貼上任何 AI 的法律回答，逐條核對：有沒有這一條、內容和官方條文合不合、當時有沒有效。下面這段是故意寫錯兩處的例子，直接按「查核」就看得到。</p>
+  <form data-api="check_citations"><label for="citeq">要查的回答</label>
+    <textarea id="citeq" rows="6" maxlength="20000">{{BAD}}</textarea>
+    <div class="row"><div><label for="cited">基準日（留空就是現在）</label><input id="cited" placeholder="2024-06-01" inputmode="numeric"></div><button class="btn go">查核</button></div></form>
+  <div class="out" aria-live="polite"></div>
+  <div class="eg"><p>其他例子</p>{{CITE_EXAMPLES}}</div>
+</section>
+
+<section id="find" role="tabpanel" hidden>
+  <p class="lead">用平常的話寫，會從 {{LAWS}} 部法規裡找出最相關的 10 條，每條附一句白話說明。要查以前的規定就填基準日：民法、刑法、勞基法、消保法等 18 部保留了各個時期的版本。</p>
+  <form data-api="explore_retrieval"><label for="findq">發生了什麼事</label>
+    <input id="findq" maxlength="2000" value="{{FIND_DEFAULT}}">
+    <div class="row"><div><label for="findd">基準日（留空就是現在）</label><input id="findd" placeholder="2024-06-01" inputmode="numeric"></div>
+      <button class="btn go">檢索</button><button class="btn" data-api="compare_timeslice" type="submit">現行與 2024-06-01 對照</button></div></form>
+  <div class="out" aria-live="polite"></div>
+  <div class="eg"><p>其他例子</p>{{FIND_EXAMPLES}}</div>
+</section>
+
+<section id="stats" role="tabpanel" hidden>
+  {{STATS}}
+  <p>每個數字怎麼量的、哪裡還不行，都寫在 <a href="https://github.com/0Smallcat0/legal-agent/blob/main/evals/RESULTS.md" target="_blank" rel="noopener">量測方法與完整結果</a>。</p>
+</section>
+</main>
+<footer>{{FOOTER}}<p class="disclaimer"><a href="https://github.com/0Smallcat0/legal-agent" target="_blank" rel="noopener">程式碼</a>　<a href="https://github.com/0Smallcat0/legal-agent/issues/new?template=wrong-answer.yml" target="_blank" rel="noopener">答錯了？回報</a></p></footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id), API = "gradio_api/call/";
+const wait = text => `<div class="loading"><span class="spin"></span>${text}</div>`;
+const DOWN = '<div class="note">現在連不上，等幾秒再按一次。你寫的內容還在。</div>';
+
+// The visitor's own GPU quota: signed in at Hugging Face he has more, and the page around this one knows who he is.
+let knowsVisitor = false;
+const HF = location.hostname.endsWith(".hf.space") && parent !== window ? "https://huggingface.co" : "";
+addEventListener("message", e => { if (e.origin === HF && e.data === "supports-zerogpu-headers") knowsVisitor = true; });
+if (HF) parent.postMessage("supports-zerogpu-headers", HF);
+function visitor() {
+  if (!knowsVisitor) return {};
+  return Promise.race([new Promise(done => {
+    const c = new MessageChannel(); c.port1.onmessage = e => { c.port1.close(); done(e.data || {}); };
+    parent.postMessage("zerogpu-headers", HF, [c.port2]);
+  }), new Promise(done => setTimeout(done, 2000, {}))]);
+}
+
+/** One call of the server; `each` gets every step. Resolves true when it ended well. `alive()` false: nobody waits any more. */
+async function call(name, data, each, alive = () => true) {
+  try {
+    const r = await fetch(API + name, {method: "POST", headers: {"Content-Type": "application/json", ...await visitor()}, body: JSON.stringify({data})});
+    if (!r.ok) return false;
+    const {event_id} = await r.json();
+    return await new Promise(done => {
+      const s = new EventSource(API + name + "/" + event_id), end = ok => { s.close(); done(ok); };
+      const step = e => { if (!alive()) return end(true); const d = JSON.parse(e.data); if (d) each(d[0]); };
+      s.addEventListener("generating", step);
+      s.addEventListener("complete", e => { step(e); end(true); });
+      s.addEventListener("error", () => end(false));   // the server's own, or the line is cut: asking again is the visitor's choice
+    });
+  } catch { return false; }
+}
+
+// tabs
+function open(tab) {
+  document.querySelectorAll("[role=tabpanel]").forEach(p => p.hidden = p.id !== tab);
+  document.querySelectorAll("[role=tab]").forEach(b => { b.ariaSelected = String(b.dataset.tab === tab); b.tabIndex = b.dataset.tab === tab ? 0 : -1; });
+}
+document.querySelector("nav").onclick = e => e.target.dataset.tab && open(e.target.dataset.tab);
+document.querySelector("nav").onkeydown = e => {
+  const all = [...document.querySelectorAll("[role=tab]")], i = all.indexOf(e.target), to = {ArrowRight: i + 1, ArrowLeft: i - 1}[e.key];
+  if (to !== undefined) { const b = all[(to + all.length) % all.length]; open(b.dataset.tab); b.focus(); }
+};
+if (["tax", "cite", "find", "stats"].includes(location.hash.slice(1))) open(location.hash.slice(1));
+
+// 法律諮詢
+let turn = 0, fold = {}, before = {}, last = null, shown = "", failed = false;
+const busy = on => { $("send").disabled = on; $("answer").ariaBusy = String(on); };
+function buttons(offers = [], id = "") {
+  shown = id; $("notthis").hidden = !id; $("offers").hidden = !offers.length;
+  $("offers").lastElementChild.replaceChildren(...offers.map(([key, q]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = q; b.onclick = () => ask(q, {chosen: key}); return b; }));
+}
+async function ask(text, how = {}) {
+  const me = ++turn, again = how.again;
+  if (!again && $("top").innerHTML && !how.refused && !how.chosen) {       // the answer before stays, folded
+    const d = document.createElement("details"), s = document.createElement("summary"), b = document.createElement("div");
+    s.textContent = "前面問的：" + $("asked").textContent; b.innerHTML = $("top").innerHTML + $("tail").innerHTML; d.append(s, b); $("past").append(d);
+  }
+  if (!again) before = how.chosen ? {} : fold;
+  last = {text, how}; failed = false;
+  $("asked").textContent = text; $("asked").hidden = false; $("top").innerHTML = wait("正在找…"); $("tail").innerHTML = "";
+  $("examples").hidden = true; $("form").className = "next"; $("reset").hidden = false; $("msglabel").textContent = "還有要補充的，接著寫；要問別件事，按「重新開始」"; $("msg").placeholder = "";
+  buttons(); $("msg").value = ""; busy(true); $("asked").scrollIntoView({behavior: "smooth", block: "start"});
+  const slow = setTimeout(() => { if (me === turn && $("top").querySelector(".spin")) $("top").insertAdjacentHTML("beforeend", '<div class="note">今天人比較多，還在排，這一頁先不要關。</div>'); }, 20000);
+  const ok = await call("say", [how.refused || how.chosen ? "" : text, before, how.chosen || "", how.refused || ""], s => {
+    clearTimeout(slow);
+    if (s.top !== undefined) $("top").innerHTML = s.top;
+    if (s.tail !== undefined) $("tail").innerHTML = s.tail;
+    if (s.offers || s.shown !== undefined) buttons(s.offers || [], s.shown || "");
+    if (s.case) fold = s.case;
+    if (s.failed) failed = true;
+  }, () => me === turn);
+  clearTimeout(slow);
+  if (me !== turn) return;
+  busy(false);
+  if (!ok) { failed = true; if ($("tail").innerHTML) { $("top").querySelector(".loading")?.remove(); $("top").insertAdjacentHTML("beforeend", DOWN); } else $("top").innerHTML = DOWN; $("msg").value = how.chosen || how.refused ? "" : text; }
+}
+$("form").onsubmit = e => {
+  e.preventDefault(); if ($("send").disabled) return;
+  const text = $("msg").value.trim();
+  if (failed && last && (!text || text === last.text)) return void ask(last.text, {...last.how, again: true});
+  text ? ask(text) : $("msg").focus();
+};
+$("msg").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("form").requestSubmit(); } };
+$("notthis").onclick = () => { const id = shown; ask($("asked").textContent, {refused: id}); };
+$("reset").onclick = () => {
+  turn++; fold = {}; last = null; failed = false; for (const id of ["top", "tail", "past"]) $(id).innerHTML = ""; buttons(); busy(false);
+  $("asked").hidden = true; $("asked").textContent = ""; $("examples").hidden = false; $("form").className = ""; $("reset").hidden = true; $("msg").value = "";
+  $("msglabel").textContent = "把遇到的事寫下來，一兩句就好"; $("msg").placeholder = "例如：退租後房東不退押金"; $("msg").focus();
+};
+$("examples").onclick = e => { if (e.target.tagName === "BUTTON") ask(e.target.textContent); };
+
+// the other three: one form, one result
+document.querySelectorAll("form[data-api]").forEach(f => {
+  const out = f.parentElement.querySelector(".out"), fields = [...f.querySelectorAll("textarea, input")]; let n = 0;
+  f.onsubmit = async e => {
+    e.preventDefault(); const me = ++n, api = e.submitter?.dataset.api || f.dataset.api;
+    out.innerHTML = wait(api === "tax" ? "正在算…" : "正在查…");
+    const args = fields.map(x => x.value.trim()), ok = await call(api, api === "compare_timeslice" ? args.slice(0, 1) : args, h => { if (me === n) out.innerHTML = h; }, () => me === n);
+    if (me !== n) return;
+    if (!ok) out.innerHTML = DOWN;
+    out.scrollIntoView({behavior: "smooth", block: "nearest"});
+  };
+  f.parentElement.querySelector(".eg").onclick = e => {
+    if (e.target.tagName !== "BUTTON") return;
+    fields[0].value = e.target.dataset.text || e.target.textContent; if (fields[1]) fields[1].value = e.target.dataset.date || ""; f.requestSubmit(f.querySelector(".go"));
+  };
+});
+</script>
+</body>
+</html>

@@ -26,10 +26,14 @@ from __future__ import annotations
 import os
 import re
 import threading
+from collections.abc import Iterator
 from functools import partial
 from html import escape
+from pathlib import Path
 
 import gradio as gr
+from starlette.responses import HTMLResponse
+from starlette.routing import Route
 
 from legal_agent import config
 from legal_agent.anti_hallucination.honesty import grade_honesty, lexicon_hit
@@ -889,13 +893,16 @@ def _written_html(text: str, status: str = "", removed: int = 0) -> str:
     return _card("AI 針對你的情況寫的說明", "".join(parts) + foot, "primary")
 
 
+_FAILED = "AI 這次沒有寫出說明"
+
+
 def _no_gpu_line(exc: Exception) -> str:
     reason = str(getattr(exc, "message", None) or exc)
     if "quota" in reason.lower():
         return ('<div class="note">你今天的 AI 說明次數用完了。這是 Hugging Face 給每位訪客的每日額度:沒登入約 2 分鐘,'
                 '登入免費帳號約 5 分鐘。條文、白話說明和寫好的答案不受影響,可以一直問。</div>')
     print(f"stream failed: {exc!r}", flush=True)
-    return '<div class="note">AI 這次沒有寫出說明,再按一次「送出」可以重試。下面的條文和白話說明照樣可用。</div>'
+    return f'<div class="note">{_FAILED},再按一次「送出」可以重試。下面的條文和白話說明照樣可用。</div>'
 
 
 def _offers(found) -> list[str]:
@@ -906,6 +913,10 @@ _HARM = re.compile("自殺|輕生|自殘|自我傷害|不想活|活不下去|想
 # Above every answer and never left to a model: of three answers written to such a question, one named a helpline.
 _CARE = ('<div class="seccard primary"><div class="t">先照顧好自己</div>你或身邊的人有傷害自己的念頭,'
          '現在就打 <b>1925</b> 安心專線,24 小時、免費,有人聽你說。有立即的危險,打 110 或 119。</div>')
+
+
+# Between the part that changes while the model writes and the part that stays: the light page keeps the second.
+_TAIL = "<!--tail-->"
 
 
 def quick_step(message: str, history: list[dict], state: SessionState, chosen: str = "", refused: str = ""):
@@ -967,7 +978,7 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
         tax = ('<div class="note">想知道怎麼合法少繳稅、能省多少,上面的「合法節稅」會替你算。</div>'
                if any(s.statute_id in ("所得稅法", "遺產及贈與稅法") for s in found.statutes[:3]) else "")
         articles = _articles_html(found)
-        tail = articles + tax + _backing_html(question, found.statutes, conn) + _NOT_ADVICE
+        tail = _TAIL + articles + tax + _backing_html(question, found.statutes, conn) + _NOT_ADVICE
         writers = [w for w in (outside.stream if outside.ready() else None, getattr(_SPACE_LLM, "stream", None)) if w]
         if not writers or not found.statutes:
             yield history, state, far + tail, "", offers, ""
@@ -1021,6 +1032,36 @@ def send(message, history, state, _near):
 
 def _tap(index: int, history, state, near):
     yield from _with_offers(quick_step("", history, state, chosen=near["offers"][index]))
+
+
+def say(message: str, case: dict, chosen: str, refused: str) -> Iterator[dict]:
+    """The light page (web/index.html): `quick_step` without a chat or a session. The page keeps `case` and
+    sends it back, so a restarted container loses nobody. Each step holds only what changed."""
+    ids = prepared_mod.prepared().by_id
+    if (chosen and chosen not in ids) or (refused and refused not in ids):
+        return
+    state = SessionState()
+    if case.get("text"):
+        state = SessionState(stage=Stage.READY_FOR_STAGE3, user_text=str(case["text"])[:12000],
+                             last_answer=str(case.get("last") or "")[:12000])
+    tail = None
+    for chat_, state_, page, _box, offers, shown in quick_step(message[:4000], [], state, chosen, refused):
+        step = {"case": {"text": state_.user_text or "", "last": state_.last_answer or ""}}
+        if isinstance(page, str):
+            if page.endswith(_empty_state()):        # small talk: say what to write
+                page = page.removesuffix(_empty_state()) + f'<div class="note">{escape(chat_[-1]["content"])}</div>'
+            step["top"], _, rest = page.partition(_TAIL)
+            step["failed"] = _FAILED in page
+            if rest != tail:
+                step["tail"] = tail = rest
+        if offers is not None:
+            step["offers"] = [[i, ids[i]["q"]] for i in offers]
+            step["shown"] = shown or ""
+        yield step
+
+
+# `gr.api` reads the types from here, and this file's annotations are strings.
+say.__annotations__ = {"message": str, "case": dict, "chosen": str, "refused": str, "return": dict}
 
 
 def _refuse(history, state, near):
@@ -1201,6 +1242,39 @@ def _footer() -> str:
             .replace("資料庫沒有涵蓋的問題,系統會直接說不知道,不會硬答。", ""))
 
 
+ASK_EXAMPLES = [
+    "退租後房東說房子有損耗,要扣我兩個月押金,合理嗎?",
+    "公司說我們是責任制,加班都沒有加班費,這樣合法嗎?",
+    "網購買到瑕疵品,賣家不讓我退貨退款,怎麼辦?",
+    "樓上鄰居半夜一直搬東西敲打,幾乎每天,我有錄影,報過警但沒用",
+    "樓上半夜有腳步聲,這構成恐嚇罪吧,我要告他!",
+    "我的品牌名稱被別人搶先註冊商標,可以要回來嗎?",
+]
+
+
+def light_page() -> str:
+    """The public page as one file. Gradio's own page is about 130 scripts, and from Taiwan its buttons did
+    nothing for 18 to 45 s; this one has nothing to wait for. The answers come from the same functions."""
+    def rows(items) -> str:
+        return "".join(f'<button type="button" data-text="{escape(text)}" data-date="{date}">{escape(label)}</button>'
+                       for label, text, date in items)
+
+    parts = {
+        "CSS": CSS + tax_view.CSS, "HERO": _hero(), "FOOTER": _footer(), "STATS": STATS,
+        "NOTICE": f'<p class="why-ref">{escape(outside.NOTICE)}</p>' if outside.ready() else "",
+        "LAWS": str(bank_mod.law_count()), "BAD": escape(SAMPLE_BAD_ANSWER), "FIND_DEFAULT": escape(DEFAULT_QUERY),
+        "TAX_PLACEHOLDER": escape(tax_view.EXAMPLES[0]),
+        "ASK_EXAMPLES": rows((q, q, "") for q in ASK_EXAMPLES),
+        "TAX_EXAMPLES": rows((q, q, "") for q in tax_view.EXAMPLES),
+        "CITE_EXAMPLES": rows([("押金、猶豫期、消保法各寫錯一處", SAMPLE_BAD_ANSWER_2, ""),
+                               ("完全正確的版本", SAMPLE_GOOD_ANSWER, ""),
+                               ("條文正確，但 2024 年 6 月時還沒生效", SAMPLE_GOOD_ANSWER, "2024-06-01")]),
+        "FIND_EXAMPLES": rows((q[0], q[0], "") for q in RETRIEVAL_EXAMPLES),
+    }
+    page = (Path(__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
+    return re.sub(r"\{\{([A-Z_]+)\}\}", lambda m: parts[m[1]], page)
+
+
 _ONE_MESSAGE = _codex_ready() or _quick()
 
 with gr.Blocks(title="Legal Agent") as demo:
@@ -1219,14 +1293,7 @@ with gr.Blocks(title="Legal Agent") as demo:
                     btn_send = gr.Button("送出", variant="primary")
                     btn_reset = gr.Button("重新開始")
                 gr.Examples(
-                    examples=[
-                        ["退租後房東說房子有損耗,要扣我兩個月押金,合理嗎?"],
-                        ["公司說我們是責任制,加班都沒有加班費,這樣合法嗎?"],
-                        ["網購買到瑕疵品,賣家不讓我退貨退款,怎麼辦?"],
-                        ["樓上鄰居半夜一直搬東西敲打,幾乎每天,我有錄影,報過警但沒用"],
-                        ["樓上半夜有腳步聲,這構成恐嚇罪吧,我要告他!"],
-                        ["我的品牌名稱被別人搶先註冊商標,可以要回來嗎?"],
-                    ],
+                    examples=[[q] for q in ASK_EXAMPLES],
                     inputs=[msg_in],
                     label="範例" if _ONE_MESSAGE else "範例開場(最後一則資料庫未涵蓋,系統應誠實說不知道)",
                 )
@@ -1316,6 +1383,9 @@ with gr.Blocks(title="Legal Agent") as demo:
         gr.HTML(STATS)
         gr.Markdown(load_results_md())
 
+    if _quick():
+        gr.api(say, api_name="say")
+
     gr.HTML(_footer())
     demo.load(check_citations, [ans_in, asof_1], out_check)
     demo.load(compare_timeslice, [q_in], out_retr)
@@ -1325,7 +1395,13 @@ with gr.Blocks(title="Legal Agent") as demo:
 demo.queue(default_concurrency_limit=20)
 
 if __name__ == "__main__":
+    light = {}
+    if _quick():
+        page = light_page()
+        light = {"ssr_mode": False, "app_kwargs": {"routes": [
+            Route("/", lambda _request: HTMLResponse(page, headers={"Cache-Control": "no-cache"}))]}}
     demo.launch(
+        **light,
         inbrowser=bool(os.environ.get("LEGAL_AGENT_OPEN_BROWSER")),
         theme=gr.themes.Monochrome(font=FONT_STACK).set(
             button_primary_background_fill="#3a5f8a",
