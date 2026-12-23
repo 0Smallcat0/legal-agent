@@ -221,6 +221,12 @@ details.fold p {white-space:pre-wrap}
 .btnrow {align-items:flex-end}
 /* chatbot fixed height relaxes on small screens */
 @media (max-width:600px){.consult-chat {height:auto !important; max-height:62vh}}
+/* Five tabs in one row made the whole page wider than a phone. */
+@media (max-width:600px){
+  .gradio-container .main {padding-left:12px !important; padding-right:12px !important}
+  .tab-wrapper, .tab-container {max-width:calc(100vw - 24px)}
+  .tab-container button {padding-left:4px !important; padding-right:4px !important; font-size:14px !important}
+}
 
 /* in-content loading indicator during the one-shot retrieval + LLM */
 .loading {display:flex; align-items:center; gap:10px; padding:16px 4px;
