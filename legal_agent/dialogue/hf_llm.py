@@ -34,7 +34,8 @@ MAX_NEW_TOKENS = 2048
 # but is admitted against 90 s: ONE long answer a day for a visitor without an
 # account, not two. The page uses the short streamed answer below instead.
 GPU_SECONDS = 60
-# The page's own answer (dialogue/quick.py): 900 tokens are ~24 s, admitted
+# The page's own answer (dialogue/quick.py): 300-450 tokens with its hidden
+# notes, 900 at most; at 25 tokens/s that is 36 s. Admitted
 # against 60 s, so two or three fit into the 2 minutes.
 STREAM_TOKENS = 900
 STREAM_GPU_SECONDS = 40
@@ -190,6 +191,7 @@ def hf_llm(
     def llm(prompt: str) -> str:
         return _generate(prompt, model_id, temperature, max_new_tokens)
 
+    llm.model_id = model_id
     llm.short = lambda prompt: _generate(prompt, model_id, temperature, SHORT_TOKENS)
     llm.stream = lambda prompt: _stream(prompt, model_id, temperature, STREAM_TOKENS)
     return llm

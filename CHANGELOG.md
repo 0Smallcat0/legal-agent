@@ -16,6 +16,13 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
      sentence. This needs no model, so it is there however many questions were asked.
   3. The model then writes a short answer from those articles, streamed. Its citations
      are checked when it is done and a sentence that fails is removed.
+- **A stronger model writes it**: `Qwen/Qwen3.5-9B` instead of Qwen2.5-7B. It first settles
+  who is who, which article decides and which exception applies, out of sight, and then
+  answers. Better than the 7B in 15 of 21 blind comparisons (RESULTS §15). If it cannot be
+  loaded, the Space uses the 7B.
+- Optional and off: with the owner's `OPENROUTER_API_KEY` a visitor whose GPU time is used up
+  gets the written answer from a free outside model, and the page says that his question
+  leaves the site.
 - When a visitor's GPU time is used up, the page says whose limit it is and keeps
   everything else. One written answer now reserves 40 s instead of 60, so two or three
   fit into a day without an account, not one.

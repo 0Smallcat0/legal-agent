@@ -38,7 +38,7 @@ from legal_agent.data.bootstrap import ensure_corpus
 from legal_agent.data.database import connect
 from legal_agent.data.lookup import lookup_laws, timing_note
 from legal_agent.data.statute_text import mark_provisos
-from legal_agent.dialogue import quick
+from legal_agent.dialogue import outside, quick
 from legal_agent.dialogue.codex_llm import codex_llm, codex_path
 from legal_agent.dialogue.flow import (
     SessionState,
@@ -960,21 +960,29 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
                if any(s.statute_id in ("所得稅法", "遺產及贈與稅法") for s in found.statutes[:3]) else "")
         articles = _articles_html(found)
         tail = articles + tax + _backing_html(question, found.statutes, conn) + _NOT_ADVICE
-        writer = getattr(_SPACE_LLM, "stream", None)
-        if writer is None or not found.statutes:
+        writers = [w for w in (getattr(_SPACE_LLM, "stream", None), outside.stream if outside.ready() else None) if w]
+        if not writers or not found.statutes:
             yield history, state, far + tail, "", offers, ""
             return
         yield history, state, far + _written_html("", "AI 正在寫說明,先看下面的條文…") + tail, "", offers, ""
-        text = ""
-        try:
-            for text in writer(quick.prompt(found, earlier)):
-                part = quick.visible(text)
-                status = "還在寫…" if part else "正在比對條文和你的情況…"
-                yield history, state, far + _written_html(quick.tidy(part), status) + tail, "", None, None
-        except Exception as exc:    # quota, queue, GPU: the page without it is complete
-            if len(quick.visible(text)) < 80:
-                yield history, state, far + _no_gpu_line(exc) + tail, "", None, None
+        why = None
+        for i, writer in enumerate(writers):
+            text = ""
+            try:
+                for text in writer(quick.prompt(found, earlier)):
+                    part = quick.visible(text)
+                    status = "還在寫…" if part else "正在比對條文和你的情況…"
+                    yield history, state, far + _written_html(quick.tidy(part), status) + tail, "", None, None
+            except Exception as exc:    # quota, queue, GPU: the page without it is complete
+                if len(quick.visible(text)) >= 80:
+                    break               # cut off half-way: what is there gets checked and shown
+                why = why or exc        # the first reason is the visitor's
+                if i + 1 < len(writers):
+                    print(f"stream failed, asking the outside model: {exc!r}", flush=True)
+                    continue
+                yield history, state, far + _no_gpu_line(why) + tail, "", None, None
                 return
+            break
         text, removed, _cited = quick.check(quick.tidy(quick.visible(text)), found, conn)
         state.last_answer = text
         yield history, state, far + (_written_html(text, removed=removed) if len(text) >= 40 else "") + tail, "", None, None
@@ -1129,7 +1137,12 @@ _SPACE_LLM = None
 if config.LLM_PROVIDER == "hf":
     from legal_agent.dialogue.hf_llm import hf_llm
 
-    _SPACE_LLM = hf_llm()
+    try:
+        _SPACE_LLM = hf_llm()
+    except Exception as exc:
+        print(f"{config.HF_MODEL} not loaded ({exc!r}), using {config.HF_FALLBACK}", flush=True)
+        _SPACE_LLM = hf_llm(config.HF_FALLBACK)
+    print(f"language model ready: {_SPACE_LLM.model_id}", flush=True)
 
 
 def _build_dense_index() -> None:
@@ -1190,6 +1203,8 @@ with gr.Blocks(title="Legal Agent") as demo:
     with gr.Tab("法律諮詢"):
         gr.Markdown("把遇到的事寫下來就好,一次寫完也可以。" if _ONE_MESSAGE else
                     "描述問題,依提問補齊事實;資料齊備後,系統檢索一次並給出法源、說明與處理順序。")
+        if _quick() and outside.ready():
+            gr.Markdown(outside.NOTICE)
         with gr.Row():
             with gr.Column(scale=5):
                 chat = gr.Chatbot(value=_fresh_chat(), label="諮詢對話", height=460, elem_classes=["consult-chat"])

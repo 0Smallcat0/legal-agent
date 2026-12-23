@@ -61,7 +61,10 @@ LLM_PROVIDER = os.environ.get("LEGAL_AGENT_PROVIDER", "hf" if ON_ZEROGPU else "o
 
 # transformers backend (used when LLM_PROVIDER = "hf"). Apache-2.0 and not
 # gated, so the Space downloads it with no token; Llama 3.1 would need one.
-HF_MODEL = os.environ.get("LEGAL_AGENT_HF_MODEL", "Qwen/Qwen2.5-7B-Instruct")
+# Chosen by a blind comparison of the page's own answers (evals/RESULTS.md §15).
+HF_MODEL = os.environ.get("LEGAL_AGENT_HF_MODEL", "Qwen/Qwen3.5-9B")
+# Loaded instead when HF_MODEL cannot be, so a failed download is not a dead page.
+HF_FALLBACK = "Qwen/Qwen2.5-7B-Instruct"
 
 # Codex CLI backend (used when LLM_PROVIDER = "codex"): runs on the user's own
 # ChatGPT plan; see dialogue/codex_llm.py.

@@ -8,12 +8,17 @@ at startup from the JSON files in `legal_agent/corpus/`. A question gets, in thi
 1. a prepared answer, when it is one of the 352 (`retrieval/prepared.py`), or
 2. the ten nearest articles with a plain sentence each (`retrieval/bank.py`): both on
    the CPU, so both are there for every visitor at any time;
-3. then a short answer written by `Qwen/Qwen2.5-7B-Instruct` on ZeroGPU and streamed
+3. then a short answer written by `Qwen/Qwen3.5-9B` on ZeroGPU and streamed
    (`dialogue/hf_llm.py`, `dialogue/quick.py`).
 
 The question is embedded with `BAAI/bge-m3` through sentence-transformers on CPU. Both
 models switch on by themselves: ZeroGPU sets `SPACES_ZERO_GPU`, and `config.py` reads
 it, so there is no Space variable or secret to set.
+
+One secret is optional: with `OPENROUTER_API_KEY` set, a visitor whose GPU quota is
+spent gets step 3 from a free model at OpenRouter instead (`dialogue/outside.py`). His
+question then leaves the Space, which the page says above the input box. Without the
+secret nothing is ever sent.
 
 A visitor's GPU quota is daily and set by Hugging Face: about **2 minutes
 unauthenticated, 5 with a free account**. A call is admitted against 1.5 times its
@@ -78,7 +83,8 @@ It differs from `main` in exactly three ways:
 The frontmatter pins the gradio the app is developed against — leaving
 `sdk_version` off lets the Hub pick a different major. `preload_from_hub`
 downloads both models at BUILD time, so startup does not spend its timeout on
-~19 GB of weights. Startup still reads the 7B weights into memory; the embedder and
+~22 GB of weights. Startup still reads the 9B weights into memory (when that fails it
+downloads `Qwen/Qwen2.5-7B-Instruct` instead and says so in the log); the embedder and
 the question bank load in a thread after that, and a question is ranked by its words
 until the container log prints `question bank ready`:
 
@@ -97,7 +103,7 @@ license: mit
 short_description: Legal RAG with a citation verifier graded on 24 error kinds
 startup_duration_timeout: 1h
 preload_from_hub:
-  - Qwen/Qwen2.5-7B-Instruct
+  - Qwen/Qwen3.5-9B
   - BAAI/bge-m3
 ---
 ```

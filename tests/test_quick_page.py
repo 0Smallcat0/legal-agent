@@ -9,7 +9,7 @@ import re
 import pytest
 
 import app
-from legal_agent.dialogue import quick
+from legal_agent.dialogue import outside, quick
 from legal_agent.dialogue.flow import SessionState
 from legal_agent.retrieval import prepared as prepared_mod
 
@@ -171,3 +171,41 @@ def test_visible_waits_for_the_answer_and_keeps_a_text_without_notes():
     assert quick.visible("【判斷】\n有利\n【回答】\n先講結論\n可以。") == "先講結論\n可以。"
     assert quick.visible("【判斷】\n有利\n回答:\n先講結論") == "先講結論"
     assert quick.visible("先講結論\n可以。") == "先講結論\n可以。"
+
+
+def test_the_outside_model_is_off_without_the_owners_key(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr(outside, "stream", lambda prompt: pytest.fail("a question left the Space"))
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(fail=RuntimeError("You have exceeded your GPU quota")))
+    _, last = drive(QUESTION)
+    assert "次數用完了" in last[2]
+
+
+def test_with_the_key_it_writes_when_the_quota_is_used_up(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    monkeypatch.setattr(outside, "stream", lambda prompt: iter([WRITTEN[:60], WRITTEN]))
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(fail=RuntimeError("You have exceeded your GPU quota")))
+    _, last = drive(QUESTION)
+    assert "用完了" not in last[2] and "房東不能沒有單據就扣押金" in last[2] and "第9999條" not in last[2]
+
+
+def test_when_both_fail_the_visitor_reads_the_first_reason(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    monkeypatch.setattr(outside, "stream", Writer(fail=RuntimeError("429")).stream)
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(fail=RuntimeError("You have exceeded your GPU quota")))
+    _, last = drive(QUESTION)
+    assert "次數用完了" in last[2] and last[2].count('<div class="law">') == 10
+
+
+def test_numbers_that_identify_a_person_do_not_leave():
+    text = outside.masked("我是A123456789,電話0912-345-678或02-2345-6789,信箱a.b@example.com,帳號12345678901234。民法第184條,2024-01-02,120000元")
+    assert not re.search(r"123456789|0912|2345|example|A1", text)
+    assert "民法第184條,2024-01-02,120000元" in text
+
+
+def test_the_outside_model_stops_at_its_daily_cap(monkeypatch):
+    import datetime
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    monkeypatch.setattr(outside, "_used", {"day": today, "n": outside.DAILY})
+    with pytest.raises(RuntimeError, match="daily limit"):
+        next(outside.stream("x"))

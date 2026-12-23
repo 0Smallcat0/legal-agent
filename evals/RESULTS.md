@@ -1801,6 +1801,18 @@ the visitor decides. It was raised from .90 to .94 after this test had been seen
 (at .90: 16 / 0 and 3 of 30), so 1 of 30 is not an independent figure. The page names
 the prepared question it matched and has a button 「不是這題」.
 
+**The page's own written answer.** Two blind comparisons by Claude Opus, answers in random
+order, on 25 real questions that were also used to choose the prompt (so not an unseen test):
+
+| compared | better | wrong article content | wrong way round |
+|---|---|---|---|
+| new page with Qwen2.5-7B against the page before (searched by words only in this run) | **22** : 3 | 7 against 15 | 7 against 13 |
+| Qwen3.5-9B that settles the case first (4-bit, local) against Qwen2.5-7B, 21 questions | **15** : 6 | 4 against 8 | 6 against 4 |
+
+The second line is why the Space runs the 9B now. Six of 21 answers that contain something
+the wrong way round is still too many to rely on: the articles stay under every answer,
+and the prepared answers, which were checked, come first.
+
 ```bash
 python -m pytest tests/test_question_bank.py tests/test_quick_page.py -q
 ```
