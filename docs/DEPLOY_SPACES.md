@@ -219,12 +219,15 @@ the API is the commit being DEPLOYED, not the one running. Ask the app what it
 is instead, by grepping for a string your commit changed:
 
 ```bash
-curl -sL https://<space-subdomain>.hf.space/config | grep -o "<text only the new build renders>"
+curl -sL https://<space-subdomain>.hf.space/ | grep -o "<text only the new build renders>"
 ```
 
-Gradio renders the hero client-side, so the page HTML does not carry it —
-`/config` does. That check separates 「still starting」 from 「started, still
-serving the old build」, and both from a real failure. Without it, a stale build
+The public page (`web/index.html`, filled in by `app.light_page()`) is served at `/`
+as one file, so the page itself carries the text. Gradio's own page is replaced
+there on purpose: it loads about 130 scripts before its first button works.
+A visitor still reaches the same functions through Gradio's API, and ZeroGPU
+still counts each visitor's own quota. That check separates 「still starting」 from
+「started, still serving the old build」, and both from a real failure. Without it, a stale build
 is indistinguishable from a fresh one.
 
 ## Résumé link

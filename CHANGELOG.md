@@ -4,6 +4,18 @@ Numbers here are copied from [`evals/RESULTS.md`](evals/RESULTS.md), which stays
 the single source; each entry names its section. How the project got to 0.1.0 is
 told in [`evals/HISTORY.md`](evals/HISTORY.md).
 
+## Unreleased
+
+### Changed
+
+- **The public page works from its first moment.** It is one file now (`web/index.html`)
+  instead of Gradio's page of about 130 scripts, whose buttons did nothing until all of
+  them had arrived. Measured as a visitor from
+  a US runner with 180 ms added to every request: the first press was always lost and a
+  tab opened after 1.8 to 2.4 s; now the first press works and a tab is open after 0.4 s.
+- The page keeps the case, not the server: a restart of the Space loses nobody's question.
+- With a local Ollama model or the ChatGPT mode the page works as before.
+
 ## 0.4.0 — 2026-12-23
 
 ### Changed
