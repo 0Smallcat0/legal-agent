@@ -100,7 +100,7 @@ python_version: "3.12"
 app_file: app.py
 pinned: false
 license: mit
-short_description: Legal RAG with a citation verifier graded on 24 error kinds
+short_description: Legal RAG with a citation verifier graded on 22 error kinds
 startup_duration_timeout: 1h
 preload_from_hub:
   - Qwen/Qwen3.5-9B
