@@ -83,13 +83,13 @@ def test_another_failure_does_not_blame_the_quota(monkeypatch):
 
 def shown_first(monkeypatch, *cards_shown):
     """The search is not the subject here: these cards come first."""
-    real = cards.pool
+    real = cards.pools
 
-    def pool(found, latest=""):
-        rest = list(real(found, latest).values())
-        return dict(enumerate([*cards_shown, *rest], 1))
+    def pools(found, latest=""):
+        choice, wide = real(found, latest)
+        return dict(enumerate([*cards_shown, *choice.values()], 1)), [*cards_shown, *wide]
 
-    monkeypatch.setattr(cards, "pool", pool)
+    monkeypatch.setattr(cards, "pools", pools)
 
 
 WALL = cards.Card("退租時牆壁髒了,房東可以扣押金嗎?", "正常使用的髒舊不能扣。", (("民法", "第432條"),), ("拍下牆壁。", "申請調處。"))
