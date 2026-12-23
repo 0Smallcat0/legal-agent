@@ -51,6 +51,7 @@ from legal_agent.dialogue.flow import (
 from legal_agent.dialogue.intake import FIELD_LABELS
 from legal_agent.dialogue.ollama_llm import ollama_available, ollama_llm
 from legal_agent.retrieval.retriever import retrieve_scored
+from legal_agent.tax import view as tax_view
 
 # ── content ──────────────────────────────────────────────────────────────────
 GREETING = (
@@ -907,6 +908,20 @@ with gr.Blocks(title="Legal Agent") as demo:
         ).then(None, js=show)
         btn_reset.click(consult_reset, [], [chat, consult_state, consult_out, msg_in])
 
+    with gr.Tab("合法節稅"):
+        gr.Markdown("寫下你家的情況,會算出每一種合法省稅的方法能替你省多少、期限是哪天、要準備什麼、哪裡算越線。")
+        with gr.Row():
+            with gr.Column(scale=5):
+                tax_in = gr.Textbox(label="你的情況", lines=4, placeholder=tax_view.EXAMPLES[0])
+                btn_tax = gr.Button("算算看", variant="primary")
+                gr.Examples(examples=[[e] for e in tax_view.EXAMPLES], inputs=[tax_in], label="範例")
+            with gr.Column(scale=7):
+                tax_out = gr.HTML(value=tax_view.INTRO, elem_id="taxanswer")
+        show_tax = ("() => { const a = document.getElementById('taxanswer');"
+                    " if (window.innerWidth < 800 && a) a.scrollIntoView({behavior: 'smooth'}); }")
+        gr.on([btn_tax.click, tax_in.submit], tax_view.answer, [tax_in], [tax_out],
+              api_name="tax").then(None, js=show_tax)
+
     with gr.Tab("引用查核"):
         gr.Markdown(
             "獨立工具:檢驗任一 AI 法律回答的引用能否回溯至資料庫 —— "
@@ -972,5 +987,5 @@ if __name__ == "__main__":
             button_primary_background_fill_dark="#3a5f8a",
             button_primary_background_fill_hover_dark="#4a72a3",
         ),
-        css=CSS,
+        css=CSS + tax_view.CSS,
     )

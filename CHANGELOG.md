@@ -4,6 +4,31 @@ Numbers here are copied from [`evals/RESULTS.md`](evals/RESULTS.md), which stays
 the single source; each entry names its section. How the project got to 0.1.0 is
 told in [`evals/HISTORY.md`](evals/HISTORY.md).
 
+## Unreleased
+
+### Added
+
+- **合法節稅 tab** (`legal_agent/tax/`). A typed description of a household goes
+  in; the lawful ways to pay less come out, ranked by the amount each saves in
+  that household, with who may use it, the papers, the date, the article quoted
+  word for word with its link, and where avoidance begins (納稅者權利保護法§7;
+  稅捐稽徵法§12-1, the older rule, has been repealed). No model is involved.
+  - **What it computes:** 綜合所得稅 over the five ways a couple may file, both
+    dividend methods, standard or itemised, and every allocation of parents among
+    brothers and sisters; the basic-living difference; 最低稅負 with 海外所得;
+    贈與稅 and 遺產稅; 房地合一; 營業稅 thresholds; sole trader against company.
+  - **Where the figures come from:** the ministry's notices for income year 115
+    (filed May 2027) and for estates and gifts from 116/1/1, linked in
+    `tax/params.py`. Expense standards for freelancers and landlords are still
+    those of 114, because the ministry publishes 115's early in 2027.
+  - **Tests:** the ministry's worked examples (`tests/test_tax_official.py`), and
+    typed sentences with the choice they should lead to
+    (`tests/test_tax_advice.py`).
+  - **Not covered:** clinics and pharmacies, homes under the pre-2016 system,
+    and the land-value increment, which the page says it leaves out.
+- The 15 tax statutes are a separate corpus (`tax_laws_v1.json`, 44 articles from
+  the official download), so the counts for the civil-law corpus do not change.
+
 ## 0.3.0 — 2026-10-22
 
 The action ladder now says what suing would cost. It works the court track and
