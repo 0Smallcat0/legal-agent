@@ -902,6 +902,12 @@ def _offers(found) -> list[str]:
     return [m.item["id"] for m in found.matches[:OFFERS]] if found else []
 
 
+_HARM = re.compile("自殺|輕生|自殘|自我傷害|不想活|活不下去|想死(?!心)|去死|尋短|了結自己|結束(?:自己的)?生命")
+# Above every answer and never left to a model: of three answers written to such a question, one named a helpline.
+_CARE = ('<div class="seccard primary"><div class="t">先照顧好自己</div>你或身邊的人有傷害自己的念頭,'
+         '現在就打 <b>1925</b> 安心專線,24 小時、免費,有人聽你說。有立即的危險,打 110 或 119。</div>')
+
+
 def quick_step(message: str, history: list[dict], state: SessionState, chosen: str = "", refused: str = ""):
     """The public page. Yields (chat, state, answer, input box, offered ids, id of the prepared answer shown).
     `chosen`: a prepared question the visitor tapped. `refused`: the prepared answer he says is not his question."""
@@ -929,14 +935,15 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
         history = [*history, {"role": "user", "content": "不是這題,照我寫的回答。"}]
     else:
         history = [*history, {"role": "user", "content": message}]
-    yield history, state, LOADING_QUICK_HTML, "", [], ""
+    care = _CARE if _HARM.search(question) else ""
+    yield history, state, care + LOADING_QUICK_HTML, "", [], ""
 
     conn = connect(config.DB_PATH)
     try:
         found = quick.search(question, conn)
         if found.small_talk and not case:
             history.append({"role": "assistant", "content": "把遇到的事寫一兩句就好,例如「退租後房東不退押金」。"})
-            yield history, state, _empty_state(), "", [], ""
+            yield history, state, care + _empty_state(), "", [], ""
             return
         if more or refused:
             found = quick.without(found, refused)
@@ -946,7 +953,7 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
                             "不是你要問的,按「不是這題」。還有要補充的,直接接著寫。"})
             state = SessionState(stage=Stage.READY_FOR_STAGE3, user_text=question,
                                  last_answer=quick.prepared_text(item))
-            yield history, state, _prepared_html(item, conn), "", _offers(found)[1:], item["id"]
+            yield history, state, care + _prepared_html(item, conn), "", _offers(found)[1:], item["id"]
             return
 
         earlier = state.last_answer if more else ""
@@ -956,6 +963,7 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
         history.append({"role": "assistant", "content": said + "還有要補充的,直接接著寫;要問別件事,先按「重新開始」。"})
         far = ('<div class="note">這個問題離資料庫裡的法律有點遠,下面是最接近的。換個說法、寫出發生了什麼事,會找得比較準。</div>'
                if found.far else "")
+        far = care + far
         tax = ('<div class="note">想知道怎麼合法少繳稅、能省多少,上面的「合法節稅」會替你算。</div>'
                if any(s.statute_id in ("所得稅法", "遺產及贈與稅法") for s in found.statutes[:3]) else "")
         articles = _articles_html(found)

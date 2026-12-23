@@ -18,7 +18,7 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
      are checked when it is done and a sentence that fails is removed.
 - **A stronger model writes it**: `Qwen/Qwen3.5-9B` instead of Qwen2.5-7B. It first settles
   who is who, which article decides and which exception applies, out of sight, and then
-  answers. Better than the 7B in 15 of 21 blind comparisons (RESULTS §16). If it cannot be
+  answers. On 20 unseen questions it was better than the page before in 18 (RESULTS §16). If it cannot be
   loaded, the Space uses the 7B.
 - Optional and off: with the owner's `OPENROUTER_API_KEY` a free outside model writes the
   answer and the own one is the backup. It was better in 19 of 21 blind comparisons; the
@@ -26,6 +26,8 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
 - When a visitor's GPU time is used up, the page says whose limit it is and keeps
   everything else. One written answer now reserves 40 s instead of 60, so two or three
   fit into a day without an account, not one.
+- A question that mentions suicide or self-harm gets the 1925 helpline above the answer, set
+  in code and not left to the model.
 - Visitors are answered side by side, up to twenty. Before, the second one waited until the
   first one's answer was complete.
 - **Search in everyday words** (`retrieval/bank.py`): a governing article among the first

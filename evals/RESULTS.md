@@ -1856,7 +1856,7 @@ the visitor decides. It was raised from .90 to .94 after this test had been seen
 (at .90: 16 / 0 and 3 of 30), so 1 of 30 is not an independent figure. The page names
 the prepared question it matched and has a button 「不是這題」.
 
-**The page's own written answer.** Two blind comparisons by Claude Opus, answers in random
+**The page's own written answer.** Three blind comparisons by Claude Opus, answers in random
 order, on 25 real questions that were also used to choose the prompt (so not an unseen test):
 
 | compared | better | wrong article content | wrong way round |
@@ -1865,9 +1865,21 @@ order, on 25 real questions that were also used to choose the prompt (so not an 
 | Qwen3.5-9B that settles the case first (4-bit, local) against Qwen2.5-7B, 21 questions | **15** : 6 | 4 against 8 | 6 against 4 |
 | `nvidia/nemotron-3-ultra-550b-a55b:free` at OpenRouter against Qwen3.5-9B, same prompt and articles, 21 questions | **19** : 2 | 5 against 2 | 2 against 6 |
 
-The second line is why the Space runs the 9B now. The third is what the optional outside
-model would add; it is off, because it sends the question to two other companies. Six of 21 answers that contain something
-the wrong way round is still too many to rely on: the articles stay under every answer,
+**The same on 20 questions nobody had tuned on** (split `fresh` of `realq/questions.json`), three answers per
+question, blind, random order, one judge (Claude Opus):
+
+| | wrong article content | something the wrong way round | who stands where, 0-2 |
+|---|---|---|---|
+| page before (Qwen2.5-7B, with its dense index) | 8 of 20 | 12 of 20 | 0.80 |
+| **page now** (Qwen3.5-9B, 4-bit, local) | **3 of 20** | **6 of 20** | **1.20** |
+| with the optional outside model | 3 of 20 | 7 of 20 | 1.55 |
+
+The page now was better than the page before in **18 of 20**; the outside model was better than the
+page now in 19 of 20, but no safer: it turns things round as often.
+
+The second line of the first table is why the Space runs the 9B now. Its third line is what the optional outside
+model would add; it is off, because it sends the question to two other companies. Six of 20 answers that contain something
+the wrong way round are still too many to rely on: the articles stay under every answer,
 and the prepared answers, which were checked, come first.
 
 ```bash
