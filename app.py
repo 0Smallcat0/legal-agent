@@ -1175,7 +1175,8 @@ def _hero() -> str:
 def _footer() -> str:
     if not (_codex_ready() or _quick()):
         return FOOTER
-    return (FOOTER.replace("(18 部民生法規、3,758 條現行條文)", f"({18 + len(lookup_laws())} 部法規)")
+    laws = 18 + len(lookup_laws()) if _codex_ready() else bank_mod.law_count()
+    return (FOOTER.replace("(18 部民生法規、3,758 條現行條文)", f"({laws} 部法規)")
             .replace("資料庫沒有涵蓋的問題,系統會直接說不知道,不會硬答。", ""))
 
 
@@ -1274,7 +1275,7 @@ with gr.Blocks(title="Legal Agent") as demo:
 
     with gr.Tab("法規檢索"):
         gr.Markdown(
-            f"用平常的話寫,會從 {18 + len(lookup_laws())} 部法規裡找出最相關的 10 條,每條附一句白話說明。\n\n"
+            f"用平常的話寫,會從 {bank_mod.law_count()} 部法規裡找出最相關的 10 條,每條附一句白話說明。\n\n"
             "要查以前的規定就填基準日:民法、刑法、勞基法、消保法等 18 部保留了各個時期的版本。例如 "
             "2025-06-11 生效的社維法第72條,在 2024 時點不會出現。"
         )

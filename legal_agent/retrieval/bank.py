@@ -238,6 +238,12 @@ def available() -> bool:
     return (config.CORPUS_DIR / "bank_v1.json").exists()
 
 
+@lru_cache(maxsize=1)
+def law_count() -> int:
+    """How many laws the search covers, for the sentence on the page."""
+    return len(_read("bank_v1.json")["laws"])
+
+
 _READY = threading.Event()
 
 

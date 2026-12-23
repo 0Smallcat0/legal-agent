@@ -3,22 +3,24 @@
 **Live**: https://huggingface.co/spaces/NoirOAO/legal-agent-demo
 
 The Gradio demo (`app.py`) needs no API key and no Ollama. The corpus is built
-at startup from the JSON files in `legal_agent/corpus/`, the 引用查核 and 檢索
-tabs are pure Python, and the consultation's interview is the scripted
-checklist. **The 分析研判 is written by `Qwen/Qwen2.5-7B-Instruct` on ZeroGPU**
-(`legal_agent/dialogue/hf_llm.py`), and retrieval's dense half embeds with
-`BAAI/bge-m3` through sentence-transformers on CPU. Both switch on by
-themselves: ZeroGPU sets `SPACES_ZERO_GPU`, and `config.py` reads it — no Space
-variable or secret to set. Every gate (citation check, honesty tier, ladder)
-still runs in code after the model; RESULTS.md §12 has what the model and the
-embedding measured locally.
+at startup from the JSON files in `legal_agent/corpus/`. A question gets, in this order:
 
-A visitor's GPU quota is daily: about **2 minutes unauthenticated, 5 with a free
-account**, and a call is admitted against `hf_llm.GPU_SECONDS`, not against the
-time it ends up using. When the quota is spent the page renders exactly as it
-does with no model, with the reason in the 分析研判 box. Each call logs
-`hf_llm: N tokens in Ss` to the container log; the first few after a deploy are
-the Space's real speed, which is what `GPU_SECONDS` should be checked against.
+1. a prepared answer, when it is one of the 352 (`retrieval/prepared.py`), or
+2. the ten nearest articles with a plain sentence each (`retrieval/bank.py`): both on
+   the CPU, so both are there for every visitor at any time;
+3. then a short answer written by `Qwen/Qwen2.5-7B-Instruct` on ZeroGPU and streamed
+   (`dialogue/hf_llm.py`, `dialogue/quick.py`).
+
+The question is embedded with `BAAI/bge-m3` through sentence-transformers on CPU. Both
+models switch on by themselves: ZeroGPU sets `SPACES_ZERO_GPU`, and `config.py` reads
+it, so there is no Space variable or secret to set.
+
+A visitor's GPU quota is daily and set by Hugging Face: about **2 minutes
+unauthenticated, 5 with a free account**. A call is admitted against 1.5 times its
+declared duration, not against the time it ends up using, so
+`hf_llm.STREAM_GPU_SECONDS` = 40 needs 60 s left. When the quota is spent, step 3 is
+replaced by a line that says so. Each answer logs `hf_llm: streamed N characters in Ss`
+to the container log; check the constant against the first few after a deploy.
 
 ## Two things that make this not a plain `git push`
 
@@ -37,8 +39,8 @@ PRO. ZeroGPU refuses to start a Space that declares no `@spaces.GPU` function:
 RUNTIME_ERROR | No @spaces.GPU function detected during startup
 ```
 
-That check is now met by real work: `hf_llm._generate` is the `@spaces.GPU`
-function, defined when `app.py` imports the backend at startup.
+That check is now met by real work: `hf_llm._stream` and `_generate` are `@spaces.GPU`
+functions, defined when `app.py` imports the backend at startup.
 
 **No torch op may run in the main process.** One sentence-transformers forward
 there — on CPU — and every GPU call after it fails with `RuntimeError: No CUDA
@@ -76,10 +78,9 @@ It differs from `main` in exactly three ways:
 The frontmatter pins the gradio the app is developed against — leaving
 `sdk_version` off lets the Hub pick a different major. `preload_from_hub`
 downloads both models at BUILD time, so startup does not spend its timeout on
-~19 GB of weights. Startup still reads the 7B weights into memory; the corpus
-embedding runs in a thread after that (578 s on CPU locally, the Space's CPU is
-unmeasured), and retrieval is BM25 alone until it finishes — the container log
-prints `dense index ready, retrieval is hybrid` when it has:
+~19 GB of weights. Startup still reads the 7B weights into memory; the embedder and
+the question bank load in a thread after that, and a question is ranked by its words
+until the container log prints `question bank ready`:
 
 ```yaml
 ---

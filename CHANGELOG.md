@@ -6,6 +6,25 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
 
 ## Unreleased
 
+### Changed
+
+- **The public page answers at once.** One message, no interview:
+  1. 352 everyday questions have an answer written beforehand, checked against the
+     articles and dated. It is shown when the question is the same; a near one is
+     offered as a button.
+  2. Any other question gets the ten nearest articles of 270 laws, each with one plain
+     sentence. This needs no model, so it is there however many questions were asked.
+  3. The model then writes a short answer from those articles, streamed. Its citations
+     are checked when it is done and a sentence that fails is removed.
+- When a visitor's GPU time is used up, the page says whose limit it is and keeps
+  everything else. One written answer now reserves 40 s instead of 60, so two or three
+  fit into a day without an account, not one.
+- **Search in everyday words** (`retrieval/bank.py`): a governing article among the first
+  ten for 86 of 95 unseen real questions, 63 before (RESULTS §15). The 法規檢索 tab uses
+  it when no date is given; with a date it still searches the 18 laws whose earlier
+  versions are kept.
+- With a local Ollama model or the ChatGPT mode the page works as before.
+
 ### Added
 
 - **合法節稅 tab** (`legal_agent/tax/`). A typed description of a household goes

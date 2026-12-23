@@ -51,6 +51,21 @@ def _read(name: str) -> str:
     return (ROOT / name).read_text(encoding="utf-8")
 
 
+def test_the_question_bank_counts_match_the_prose():
+    from legal_agent.retrieval.bank import bank, law_count
+    from legal_agent.retrieval.prepared import prepared
+
+    table, laws = bank(), law_count()
+    assert len({law for law, _ in table.names}) == laws
+    expected = [
+        ("README.md", f"{laws} 部法規"),
+        ("README.md", f"{len(prepared().items)} 題"),
+        ("evals/RESULTS.md", f"{len(table.questions):,} everyday questions for {len(table.names):,} articles of {laws} laws"),
+        ("legal_agent/corpus/README.md", f"{len(table.names):,} articles of {laws} laws"),
+    ]
+    assert not [(name, text) for name, text in expected if text not in _read(name)]
+
+
 def test_every_prose_corpus_count_matches_the_corpus(shipped_conn):
     """The first sentence a user reads is the one that rots first.
 
@@ -69,9 +84,8 @@ def test_every_prose_corpus_count_matches_the_corpus(shipped_conn):
         ("legal_agent/run.py", f"語料為 {statutes} 部民生法規"),
         # the demo: footer disclaimer, 法規檢索 tab
         ("app.py", f"({statutes} 部民生法規、{articles:,} 條現行條文),參考判決取自司法院公開的 {judgments} 篇"),
-        # the search tab counts at run time, from the 18 the assistant reads
-        # plus what lookup.py ships, so only the 18 can rot
-        ("app.py", f"會從 {{{statutes} + len(lookup_laws())}} 部法規裡找出"),
+        # the search tab reads its count from the question bank
+        ("app.py", "會從 {bank_mod.law_count()} 部法規裡找出"),
     ]
     wrong = [(name, text) for name, text in expected if text not in _read(name)]
     assert not wrong, (
