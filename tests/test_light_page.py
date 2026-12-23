@@ -9,6 +9,7 @@ import re
 import pytest
 
 import app
+from legal_agent.dialogue import quick
 from tests.test_quick_page import QUESTION, WRITTEN, Writer, _space, sure  # noqa: F401  (_space is a fixture)
 
 
@@ -66,7 +67,9 @@ def test_a_failed_text_is_marked_so_that_the_button_tries_again(monkeypatch):
     assert ask(QUESTION)[1]["failed"]
 
 
-def test_small_talk_says_what_to_write():
+def test_small_talk_says_what_to_write(monkeypatch):
+    # told by the embedding, which the tests run without
+    monkeypatch.setattr(quick.Found, "small_talk", True)
     _, held = ask("你好")
     assert "一兩句" in held["top"] and not held["case"]["text"]
 
