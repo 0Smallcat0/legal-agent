@@ -1312,6 +1312,10 @@ with gr.Blocks(title="Legal Agent") as demo:
     demo.load(check_citations, [ans_in, asof_1], out_check)
     demo.load(compare_timeslice, [q_in], out_retr)
 
+# Without this Gradio answers one visitor at a time: the next one would wait for the
+# whole of the answer before his. Turns on the GPU are queued by the host itself.
+demo.queue(default_concurrency_limit=20)
+
 if __name__ == "__main__":
     demo.launch(
         inbrowser=bool(os.environ.get("LEGAL_AGENT_OPEN_BROWSER")),

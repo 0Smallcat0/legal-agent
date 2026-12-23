@@ -219,3 +219,27 @@ def test_the_outside_model_stops_at_its_daily_cap(monkeypatch):
     monkeypatch.setattr(outside, "_used", {"day": today, "n": outside.DAILY})
     with pytest.raises(RuntimeError, match="daily limit"):
         next(outside.stream("x"))
+
+
+def test_several_visitors_are_answered_at_the_same_time():
+    # Gradio's default is one: the second visitor waited for the whole of the first answer.
+    asked = [fn for fn in app.demo.fns.values() if fn.api_name == "ask"]
+    assert asked and app.demo._queue.default_concurrency_limit >= 10
+    assert asked[0].concurrency_limit == "default"
+
+
+def test_an_answer_may_move_from_thread_to_thread(monkeypatch):
+    # The page's server runs each step on whichever thread is free; the check at the end reads the database.
+    from concurrent.futures import ThreadPoolExecutor
+
+    text = "先講結論\n雇主要付加班費,做多久算多久。\n為什麼\n- 延長工作時間要加給工資。(勞動基準法第24條)\n" * 2
+    monkeypatch.setattr(app, "_SPACE_LLM", type("M", (), {"stream": staticmethod(lambda prompt: iter([text]))})())
+    steps = app.quick_step("我在便利商店打工,店長說試用期三天沒有薪水", app._fresh_chat(), SessionState())
+    pages = []
+    while True:
+        with ThreadPoolExecutor(1) as pool:
+            step = pool.submit(next, steps, None).result()
+        if step is None:
+            break
+        pages.append(step[2])
+    assert "做多久算多久" in pages[-1] and "還在寫" not in pages[-1]

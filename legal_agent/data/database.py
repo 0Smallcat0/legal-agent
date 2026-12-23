@@ -26,7 +26,9 @@ def connect(db_path: str | Path) -> sqlite3.Connection:
     # misleading 「unable to open database file」 instead of creating it.
     if str(db_path) != ":memory:":
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path))
+    # One caller uses a connection at a time, but not always from one thread: the web
+    # page runs every step of a streamed answer on whichever thread is free.
+    conn = sqlite3.connect(str(db_path), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
