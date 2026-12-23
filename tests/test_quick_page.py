@@ -181,15 +181,25 @@ def test_the_outside_model_is_off_without_the_owners_key(monkeypatch):
     assert "次數用完了" in last[2]
 
 
-def test_with_the_key_it_writes_when_the_quota_is_used_up(monkeypatch):
+def test_with_the_key_it_writes_first_and_no_gpu_time_is_used(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
     monkeypatch.setattr(outside, "stream", lambda prompt: iter([WRITTEN[:60], WRITTEN]))
-    monkeypatch.setattr(app, "_SPACE_LLM", Writer(fail=RuntimeError("You have exceeded your GPU quota")))
+    own = Writer(fail=RuntimeError("You have exceeded your GPU quota"))
+    monkeypatch.setattr(app, "_SPACE_LLM", own)
     _, last = drive(QUESTION)
+    assert not own.prompts
     assert "用完了" not in last[2] and "房東不能沒有單據就扣押金" in last[2] and "第9999條" not in last[2]
 
 
-def test_when_both_fail_the_visitor_reads_the_first_reason(monkeypatch):
+def test_when_the_outside_model_fails_the_own_one_writes(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    monkeypatch.setattr(outside, "stream", Writer(fail=RuntimeError("429")).stream)
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(WRITTEN))
+    _, last = drive(QUESTION)
+    assert "房東不能沒有單據就扣押金" in last[2]
+
+
+def test_when_both_fail_the_visitor_reads_about_the_quota(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
     monkeypatch.setattr(outside, "stream", Writer(fail=RuntimeError("429")).stream)
     monkeypatch.setattr(app, "_SPACE_LLM", Writer(fail=RuntimeError("You have exceeded your GPU quota")))

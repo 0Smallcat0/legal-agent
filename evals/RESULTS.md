@@ -1863,8 +1863,10 @@ order, on 25 real questions that were also used to choose the prompt (so not an 
 |---|---|---|---|
 | new page with Qwen2.5-7B against the page before (searched by words only in this run) | **22** : 3 | 7 against 15 | 7 against 13 |
 | Qwen3.5-9B that settles the case first (4-bit, local) against Qwen2.5-7B, 21 questions | **15** : 6 | 4 against 8 | 6 against 4 |
+| `nvidia/nemotron-3-ultra-550b-a55b:free` at OpenRouter against Qwen3.5-9B, same prompt and articles, 21 questions | **19** : 2 | 5 against 2 | 2 against 6 |
 
-The second line is why the Space runs the 9B now. Six of 21 answers that contain something
+The second line is why the Space runs the 9B now. The third is what the optional outside
+model would add; it is off, because it sends the question to two other companies. Six of 21 answers that contain something
 the wrong way round is still too many to rely on: the articles stay under every answer,
 and the prepared answers, which were checked, come first.
 

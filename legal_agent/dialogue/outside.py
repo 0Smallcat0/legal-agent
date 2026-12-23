@@ -1,4 +1,7 @@
-"""An outside free model, for the visitor whose GPU time is used up.
+"""An outside free model that writes the page's answer, with the Space's own as backup.
+
+It is 60 times the size of the Space's own model and better in 19 of 21 blind
+comparisons (evals/RESULTS.md §16); it also costs no visitor any GPU time.
 
 Off unless the owner sets the secret OPENROUTER_API_KEY: with it a visitor's
 question leaves the Space for OpenRouter and the company that runs the model,
@@ -19,12 +22,11 @@ import time
 import urllib.request
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
-# The one free model that answered 6 of 6 test questions without an article from
-# outside the given text (2026-12-23: first word after 0.6-3.7 s, done in 4-25 s).
+# Answered 25 of 25 test questions (2026-12-23: first word after 0.6-1.7 s, done in 7-32 s).
 MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
-SECONDS = 60
+SECONDS = 45            # then what is there gets checked and shown, or the own model writes
 DAILY = 600             # the account's free limit is 1,000 requests a day
-NOTICE = ("GPU 額度用完時,說明會改由外面的免費 AI(OpenRouter 上的 NVIDIA 模型)寫,你的問題會傳給這兩家公司,"
+NOTICE = ("說明由外面的免費 AI(OpenRouter 上的 NVIDIA 模型)寫,你的問題會傳給這兩家公司,"
           "可能被留存或拿去訓練模型。身分證字號、電話、信箱會先遮掉;請不要寫真實姓名和地址。")
 
 _PRIVATE = [

@@ -960,12 +960,11 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
                if any(s.statute_id in ("所得稅法", "遺產及贈與稅法") for s in found.statutes[:3]) else "")
         articles = _articles_html(found)
         tail = articles + tax + _backing_html(question, found.statutes, conn) + _NOT_ADVICE
-        writers = [w for w in (getattr(_SPACE_LLM, "stream", None), outside.stream if outside.ready() else None) if w]
+        writers = [w for w in (outside.stream if outside.ready() else None, getattr(_SPACE_LLM, "stream", None)) if w]
         if not writers or not found.statutes:
             yield history, state, far + tail, "", offers, ""
             return
         yield history, state, far + _written_html("", "AI 正在寫說明,先看下面的條文…") + tail, "", offers, ""
-        why = None
         for i, writer in enumerate(writers):
             text = ""
             try:
@@ -976,11 +975,10 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
             except Exception as exc:    # quota, queue, GPU: the page without it is complete
                 if len(quick.visible(text)) >= 80:
                     break               # cut off half-way: what is there gets checked and shown
-                why = why or exc        # the first reason is the visitor's
                 if i + 1 < len(writers):
-                    print(f"stream failed, asking the outside model: {exc!r}", flush=True)
+                    print(f"outside model failed, using the own one: {exc!r}", flush=True)
                     continue
-                yield history, state, far + _no_gpu_line(why) + tail, "", None, None
+                yield history, state, far + _no_gpu_line(exc) + tail, "", None, None
                 return
             break
         text, removed, _cited = quick.check(quick.tidy(quick.visible(text)), found, conn)

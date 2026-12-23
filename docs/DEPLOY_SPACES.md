@@ -15,10 +15,10 @@ The question is embedded with `BAAI/bge-m3` through sentence-transformers on CPU
 models switch on by themselves: ZeroGPU sets `SPACES_ZERO_GPU`, and `config.py` reads
 it, so there is no Space variable or secret to set.
 
-One secret is optional: with `OPENROUTER_API_KEY` set, a visitor whose GPU quota is
-spent gets step 3 from a free model at OpenRouter instead (`dialogue/outside.py`). His
-question then leaves the Space, which the page says above the input box. Without the
-secret nothing is ever sent.
+One secret is optional: with `OPENROUTER_API_KEY` set, step 3 is written by
+a free model at OpenRouter (`dialogue/outside.py`) and the Space's own model is the
+backup. Every such question then leaves the Space, which the page says above the input
+box. Without the secret nothing is ever sent.
 
 A visitor's GPU quota is daily and set by Hugging Face: about **2 minutes
 unauthenticated, 5 with a free account**. A call is admitted against 1.5 times its
