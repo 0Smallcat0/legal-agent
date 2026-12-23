@@ -31,6 +31,10 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
 
 ### Fixed
 
+- **The shipped judgments no longer name anyone.** The names of 19 people, two of
+  them children, and one street address stood in the 主文 of 20 judgments. They
+  read ○○ now; awards, citations and outcomes are unchanged in all 435. A
+  harvest now withholds the 主文 when it names someone in these places.
 - **A residence question is refused, not answered from 民法.** 「離婚後居留證會不會
   被取消」 graded 「充分」 on the divorce articles. 入出國及移民法 is now one of the
   laws the coverage gate knows it lacks, and the page names it.

@@ -99,6 +99,12 @@ def party_names(full_text: str | None) -> set[str]:
 # A non-party the 主文 names (「對訴外人沈○○之財產執行無效果時」) is in no
 # party block, so it is read where it stands. Masked (○) names do not match.
 _NON_PARTY_RE = re.compile(r"訴外人([^\s，、。;；之及與對○Ｏ]{2,4})")
+# Family and inheritance rulings name people who are in no party block either: a
+# child or a ward before 「（男，」, the deceased before 「所遺」. 19 people shipped
+# this way until 2026-12-23; they are masked ○○ in the file.
+_STANDING_NAME_RE = re.compile(
+    r"([一-鿿]{2,4})[（(][男女][，,、]|被繼承人([一-鿿]{2,4}?)(?:所遺|之遺產|如附)|家庭成員([一-鿿]{2,4}?)(?:實施|為)"
+)
 
 
 def names_in_main_text(full_text: str | None) -> set[str]:
@@ -106,6 +112,8 @@ def names_in_main_text(full_text: str | None) -> set[str]:
     block = main_text(full_text) or ""
     names = {name for name in party_names(full_text) if name in block}
     names |= {m for m in _NON_PARTY_RE.findall(block) if _looks_like_person(m)}
+    unwrapped = "".join(block.split())
+    names |= {"".join(m) for m in _STANDING_NAME_RE.findall(unwrapped)}
     return names
 
 
