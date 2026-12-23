@@ -968,12 +968,14 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
         text = ""
         try:
             for text in writer(quick.prompt(found, earlier)):
-                yield history, state, far + _written_html(quick.tidy(text), "還在寫…") + tail, "", None, None
+                part = quick.visible(text)
+                status = "還在寫…" if part else "正在比對條文和你的情況…"
+                yield history, state, far + _written_html(quick.tidy(part), status) + tail, "", None, None
         except Exception as exc:    # quota, queue, GPU: the page without it is complete
-            if len(text) < 80:
+            if len(quick.visible(text)) < 80:
                 yield history, state, far + _no_gpu_line(exc) + tail, "", None, None
                 return
-        text, removed, _cited = quick.check(quick.tidy(text), found, conn)
+        text, removed, _cited = quick.check(quick.tidy(quick.visible(text)), found, conn)
         state.last_answer = text
         yield history, state, far + (_written_html(text, removed=removed) if len(text) >= 40 else "") + tail, "", None, None
     finally:
@@ -1211,8 +1213,8 @@ with gr.Blocks(title="Legal Agent") as demo:
                 with gr.Column(visible=False, elem_classes=["offer"]) as offer_box:
                     gr.Markdown("**這幾題已經有寫好的答案,跟你的一樣就點:**")
                     offer_buttons = [gr.Button("", visible=False, size="sm") for _ in range(OFFERS)]
+                btn_refuse = gr.Button("不是這題,照我寫的回答", visible=False, size="sm")
                 consult_out = gr.HTML(value=_empty_state(), label="諮詢結果", elem_id="answer")
-                btn_refuse = gr.Button("不是這題,照我寫的回答", visible=False)
         consult_state = gr.State(SessionState())
         near = gr.State({"offers": [], "shown": ""})
         # On a phone the answer is below the chat, so go there when it is ready.

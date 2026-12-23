@@ -152,3 +152,22 @@ def test_the_search_tab_uses_the_wide_search_only_without_a_date():
 def test_tidy_leaves_a_clean_text_alone():
     text = "先講結論\n可以要求退還。\n\n為什麼\n1. 民法第432條。"
     assert quick.tidy(text) == text
+
+
+def test_the_models_notes_never_reach_the_visitor(monkeypatch):
+    notes = "【判斷】\n提問的人是誰,對方是誰:房客,房東\n所以對提問的人有利還是不利:有利\n"
+    steps = ["【判", notes[:30], notes, notes + "【回", notes + "【回答】\n" + WRITTEN[:60], notes + "【回答】\n" + WRITTEN]
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(*steps))
+    pages, last = drive(QUESTION)
+    shown = [p for p in pages if isinstance(p, str)]
+    assert any("正在比對條文" in p for p in shown) and any("還在寫" in p for p in shown)
+    assert not any("提問的人是誰" in p or "判斷】" in p or "回答】" in p for p in shown)
+    assert "房東不能沒有單據就扣押金" in last[2]
+    assert "提問的人是誰" not in last[1].last_answer
+
+
+def test_visible_waits_for_the_answer_and_keeps_a_text_without_notes():
+    assert quick.visible("【") == quick.visible("【判斷】\n提問的人:房客") == quick.visible("【回") == ""
+    assert quick.visible("【判斷】\n有利\n【回答】\n先講結論\n可以。") == "先講結論\n可以。"
+    assert quick.visible("【判斷】\n有利\n回答:\n先講結論") == "先講結論"
+    assert quick.visible("先講結論\n可以。") == "先講結論\n可以。"

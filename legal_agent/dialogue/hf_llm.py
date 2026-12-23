@@ -98,6 +98,7 @@ def _generate_unguarded(prompt: str, model_id: str, temperature: float, max_new_
     enc = tokenizer.apply_chat_template(
         [{"role": "user", "content": prompt}],
         add_generation_prompt=True, return_dict=True, return_tensors="pt",
+        enable_thinking=False,      # Qwen3 and later; other templates ignore it
     ).to(model.device)
     sampling = (
         {"do_sample": True, "temperature": temperature}
@@ -137,6 +138,7 @@ def _stream_unguarded(prompt: str, model_id: str, temperature: float, max_new_to
     enc = tokenizer.apply_chat_template(
         [{"role": "user", "content": prompt}],
         add_generation_prompt=True, return_dict=True, return_tensors="pt",
+        enable_thinking=False,      # Qwen3 and later; other templates ignore it
     ).to(model.device)
     streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
     failed: list[Exception] = []

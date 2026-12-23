@@ -33,29 +33,37 @@ SAME_CASE = .40         # a later message nearer than this to the case continues
 REFERENCE = .55         # a prepared answer this near is given to the model to read
 HEADINGS = ("先講結論", "為什麼", "現在怎麼做")
 
+# The model first settles who is who, which article decides and what the exception
+# is, and only then writes. Asked for the answer at once it put a conclusion first
+# that its own reasons contradicted (evals/RESULTS.md §15).
+ANSWER = "【回答】"
 PROMPT = """你在幫一個沒有法律背景的臺灣人看懂自己的處境。只根據下面的條文{and_reference}回答他的問題。
-
-規矩:
-- 先想清楚他是哪一方,再回答。第一句就回答他問的事。
-- 條文不足以判斷時,寫「要看」哪一件事實,不要猜。
-- 提到條文時寫法規全名加條號,例如「民法第184條」。只能寫下面列出的條號。
-- 下面沒有寫的金額、天數、刑責和機關,一律不寫。
-- 和他的問題無關的條文不要提。
-- 用臺灣的繁體中文、白話、短句,對著「你」說。不用粗體。全文 200 到 400 字。
-
-照這三段寫,標題照抄:
-先講結論
-(1 到 3 句)
-為什麼
-(2 到 3 點,每點說條文怎麼規定、套到他的情況是什麼意思)
-現在怎麼做
-(3 步,用 1. 2. 3. 編號)
 
 ===== 條文 =====
 {articles}
 {reference}
 ===== 他的問題 =====
 {question}
+
+===== 怎麼寫 =====
+先寫【判斷】,再寫【回答】。
+
+【判斷】給自己看,每行一句,很短:
+提問的人是誰,對方是誰:
+他真正想知道的事:
+決定這件事的條文是哪一條,它的關鍵字句:
+有沒有但書、例外或期限會改變結果:
+所以對提問的人有利還是不利:
+
+【回答】給他看,對著「你」說,結論一定要和上面的判斷一致:
+先講結論
+(1 到 3 句。第一句直接回答他問的事;條文不足以判斷就寫要看哪一件事實)
+為什麼
+(2 到 3 點。條文怎麼規定,套到他的情況是什麼意思。提到條文時寫法規全名加條號,例如「民法第184條」)
+現在怎麼做
+(3 步,用 1. 2. 3. 編號。寫他現在還做得到的事:要留什麼證據、找誰、期限)
+
+規矩:只能寫上面列出的條號,和問題無關的條文不要提。條文沒有寫的金額、天數、刑責和機關一律不寫。不要叫他承認或同意對自己不利的事。用臺灣的繁體中文、白話、短句,不用粗體。【回答】全文 200 到 400 字。
 """
 
 
@@ -134,10 +142,24 @@ def prompt(found: Found, earlier: str = "") -> str:
                          reference="\n".join(parts), question=found.question)
 
 
+_NOTES = "【判斷】"
+_ANSWER = re.compile(r"【回答】[::]?|^[ \t]*回答[ \t]*[::]?[ \t]*$", re.M)
+
+
+def visible(text: str) -> str:
+    """What the visitor may see of the model's text: nothing until its notes are done."""
+    text = text.strip()
+    parts = _ANSWER.split(text, maxsplit=1)
+    if len(parts) == 2:
+        return parts[1].strip()
+    notes = text.startswith(_NOTES) or _NOTES.startswith(text) or ANSWER.startswith(text)
+    return "" if notes else text
+
+
 # What the model writes for a Taiwanese reader without noticing.
 _WORDS = {"視頻": "影片", "信息": "訊息", "網絡": "網路", "短信": "簡訊", "賬": "帳", "舉報": "檢舉"}
 _HEADING = re.compile(r"^[ \t]*【?(先講結論|結論|為什麼|原因|現在怎麼做|怎麼做)】?[ \t]*[::]?[ \t]*$", re.M)
-_HEADING_IN_LINE = re.compile(r"^[ \t]*【?(?:先講結論|結論)】?[ \t]*[::][ \t]*(?=\S)", re.M)
+_HEADING_IN_LINE = re.compile(r"^[ \t]*【?(?:先講結論|結論)】?[ \t]*是?[ \t]*[::][ \t]*(?=\S)", re.M)
 _SAME_HEADING = {"結論": HEADINGS[0], "原因": HEADINGS[1], "怎麼做": HEADINGS[2]}
 
 
@@ -148,6 +170,7 @@ def tidy(text: str) -> str:
     text = re.sub(r"\*\*|__|^[ \t]*#{1,6}[ \t]*", "", text, flags=re.M)
     text = re.sub(r"[《「]([^《》「」]{2,40}?)[》」](?=第[\d一二三四五六七八九十百]+)", r"\1", text)
     text = _HEADING_IN_LINE.sub(HEADINGS[0] + "\n", text)
+    text = re.sub(rf"\A{HEADINGS[0]}\s*\n(?={HEADINGS[0]}\n)", "", text)
     text = _HEADING.sub(lambda m: _SAME_HEADING.get(m[1], m[1]), text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
