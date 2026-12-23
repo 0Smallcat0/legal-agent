@@ -1,6 +1,6 @@
 # legal_agent/corpus/ — the shipped corpus
 
-These five files ARE the corpus. `legal_agent/data/bootstrap.py` loads them, in
+The five files in this table ARE the corpus. `legal_agent/data/bootstrap.py` loads them, in
 this order (`PROPOSALS`, then the judgments), into the SQLite database on first
 call; the database itself lives outside the repo at `LEGAL_AGENT_HOME`. Nothing
 here is fetched at runtime, generated, or typed in by hand.
@@ -85,3 +85,20 @@ only (local bulk JSON, or `--api` nightly), then the export above re-ships them.
 The statute DB is incomplete: local 自治條例 (some cities' own noise/pet rules)
 may be missing. When a locality-specific rule might exist but isn't in the
 corpus, the system must **say so** rather than pretend coverage is complete.
+
+## The question bank and the prepared answers
+
+Not part of the corpus above: the checker and the time-sliced retrieval do not read
+these files. The public page's search does (`retrieval/bank.py`, `retrieval/prepared.py`).
+
+| file | what it is |
+|---|---|
+| `lookup_laws_v1.json`, `lookup_laws_v2.json` | the text of further laws, from the same official download, so that an article the search finds can be opened and a citation of it checked |
+| `bank_v1.json` | 16,547 articles of 270 laws: one plain sentence each, everyday words, how everyday the article is, which articles are used together |
+| `bank_questions_v1.json` | everyday questions each article answers, written by a language model for this project from the article text |
+| `bank_vectors_v1_*.txt` | those questions and the articles as bge-m3 vectors, turned to 256 dimensions, int8, base64 (the Space's git refuses binaries) |
+| `bank_rank_v1.json` | the weights of the ranker |
+| `prepared_v1.json`, `prepared_vectors_v1.txt` | 352 everyday questions with their answers, other wordings, and look-alike questions the answer does not fit |
+
+The sentences, questions and answers were written by a language model and are not law;
+the page shows the article text beside them.

@@ -1,10 +1,11 @@
-"""Statutes the assistant can OPEN BY NAME but does not search.
+"""Statutes beyond the ranked corpus: opened by name, found by the question bank.
 
-`corpus/lookup_laws_v1.json` holds 85 more laws and regulations from the same
-official download as the corpus (data/moj_xml.py). They are kept out of the
-ranked corpus on purpose: retrieval, its published recall and the honesty tier
-stay exactly what they were. An article enters an answer from here only when it
-is asked for by law name and article number, and a name or number that does not
+`corpus/lookup_laws_v1.json` (85) and `lookup_laws_v2.json` (207) hold more laws
+and regulations from the same official download as the corpus (data/moj_xml.py).
+They are kept out of the ranked corpus on purpose: retriever.py, its published
+recall and the honesty tier stay exactly what they were. An article enters an
+answer from here when it is asked for by law name and article number, or when
+the question bank (retrieval/bank.py) finds it; a name or number that does not
 exist returns nothing.
 """
 from __future__ import annotations
@@ -18,7 +19,7 @@ from functools import lru_cache
 from legal_agent import config
 from legal_agent.data.models import Statute
 
-LOOKUP_FILE = "lookup_laws_v1.json"
+LOOKUP_FILES = ("lookup_laws_v1.json", "lookup_laws_v2.json")
 AMENDMENTS_FILE = "amendments_v1.json"
 
 _ALIASES = {
@@ -32,8 +33,12 @@ _ARTICLE = re.compile(r"(\d+)\s*(?:條)?\s*(?:之|-|－)?\s*(\d+)?")
 
 @lru_cache(maxsize=1)
 def lookup_laws() -> dict:
-    path = config.CORPUS_DIR / LOOKUP_FILE
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    laws: dict = {}
+    for name in LOOKUP_FILES:
+        path = config.CORPUS_DIR / name
+        if path.exists():
+            laws.update(json.loads(path.read_text(encoding="utf-8")))
+    return laws
 
 
 @lru_cache(maxsize=1)

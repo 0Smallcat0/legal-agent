@@ -5,8 +5,10 @@
 [![Live demo](https://img.shields.io/badge/%F0%9F%A4%97%20demo-Hugging%20Face-yellow)](https://huggingface.co/spaces/NoirOAO/legal-agent-demo)
 
 **花錢請律師之前，先把自己的處境搞懂。** 用平常講話的方式說出你遇到的事——押金不退、
-車禍賠償、加班費沒給、樓上太吵——回答幾個問題，就會看到：
+車禍賠償、加班費沒給、樓上太吵——馬上看到：
 
+- **答案。** 最常見的 352 題已經先寫好，每題都拿官方條文核對過、標了日期；問法不一樣也認得出來。
+  其他問題當場寫，一邊寫一邊顯示。
 - **適用的法條原文和白話說明。** 每一條引用都由程式對照官方條文：查無此條、金額或期限和條文不符、「」裡的原文被改過、引用修法前的舊規定，會標出來。
 - **從不花錢到上法院的處理步驟。** 寄存證信函（附範本，法條逐字引用）、申請免費調解，最後才是
   訴訟；你說了金額，它會算出該走小額、簡易還是通常程序，裁判費大約多少。
@@ -17,12 +19,12 @@
 
 **[直接在瀏覽器用](https://huggingface.co/spaces/NoirOAO/legal-agent-demo)**——免費、不用註冊。
 
-涵蓋 18 部民生法規（民法、勞動基準法、租賃住宅市場發展及管理條例、消費者保護法、公寓大廈管理
-條例、道路交通管理處罰條例等）共 3,758 條現行條文，和 435 則法院判決。資料庫沒有涵蓋的問題，
-它會直接說不知道，不會硬答。**這是參考工具，不是法律意見，也不能取代律師。**
+用平常的話就能搜尋 270 部法規，每一條都附一句白話說明。核心資料涵蓋 18 部民生法規（民法、
+勞動基準法、租賃住宅市場發展及管理條例、消費者保護法、公寓大廈管理條例、道路交通管理處罰條例等）
+共 3,758 條現行條文，和 435 則法院判決。**這是參考工具，不是法律意見，也不能取代律師。**
 
 <p align="center">
-  <img src="docs/demo_web.png" alt="一次諮詢的畫面：分析、引用相同法條的判決和法院判賠金額、處理步驟" width="840">
+  <img src="docs/demo_web.png" alt="問「退租後房東說牆壁髒了，要扣我兩個月押金，合理嗎？」的畫面：先講結論，再列出理由和條號、現在怎麼做、期限" width="840">
 </p>
 
 ### 在自己的電腦上用
@@ -88,10 +90,11 @@ version flags the citation and says why instead of checking its content. The
 corpus and the 435 judgments are all in the repo, so a fresh clone reproduces
 every number below.
 
-### Four numbers, and what each does not say
+### Five numbers, and what each does not say
 
 | | measured | what it does NOT say |
 |---|---|---|
+| **Search in everyday words** — 95 questions real people asked on public sites, never used for tuning | the governing article is among the first ten for **86 of 95 (91%)**; the hybrid search it replaces: 63 of 95 | Counting every governing article of a question, not just one, the first ten hold 71% (was 40%). Finding the article is not answering the question. |
 | **The checker** — errors planted into correct answers, across the whole corpus (218 of its 3,758 article numbers read only 「（刪除）」) | **100% caught in each of 22 kinds of planted error, 0/3,758 false positives** | Green means the article exists, is in force and none of these errors was found in it. 4 of 25 hand-written blind spots still pass (得 turned into 應, a proviso reversed). It never meant the article governs your problem. |
 | **Against the bare model** — the same model with and without the pipeline | citations a reader would have to take on trust: **67% → 5%** (llama3.1, golden set) | The gated delta sits inside the harness's run-to-run spread; the 67% reproduces. qwen2.5:7b, one sample: 33% of bare citations untraceable and 13% naming a law that does not exist, against 2.9% flagged once gated. Not measured against a frontier model. |
 | **On disputes it has never seen** — government case tables, governing article taken from the authority's own 法令依據 column, never tuned against | right article in the window **12/23** | On the case table it was tuned against, the same measure reads 25/27. 12/23 is the honest figure for new territory. On those 16 tuned cases the answer still points the opposite way to the recorded outcome in **3/16**; direction has not been measured on the unseen ones. |

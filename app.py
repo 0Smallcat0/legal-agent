@@ -1,20 +1,19 @@
 """Gradio demo — clinic-style legal consultation, with the gates as the trust layer.
 
-The first tab IS the product: describe the problem, the assistant interviews
-you (model-driven when a local model is there, a short scripted checklist when
-it is not), and only when the facts are in does it retrieve ONCE and produce
-the answer — applicable statutes (verbatim, ranked), the graded explanation,
-and the low-cost-first action ladder. Citation verification appears as a quiet
-status line under the answer, not as the headline: the user came for the
-answer; the gates are why the answer can be trusted.
+The first tab IS the product, and it has three ways of working:
 
-Everything deterministic (retrieval, honesty tier, ladder, verbatim statutes)
-works with NO model at all, so the full consultation flow runs on the free
-Hugging Face tier with zero keys and no GPU. A local Ollama, when present, both
-conducts the interview and writes the 分析研判 narrative. On a ZeroGPU Space
-(config.LLM_PROVIDER == "hf") a transformers model writes the 分析研判 instead,
-while the interview stays the scripted checklist; when the visitor's GPU quota
-is spent, the page renders as it does with no model.
+  * the public page (no local model; dialogue/quick.py): one message, an answer
+    at once — a prepared answer when the question was answered beforehand, else
+    the ten nearest articles with a plain sentence each. A ZeroGPU model then
+    adds a short streamed answer while the visitor's GPU quota lasts; nothing
+    else on the page needs it;
+  * a local Ollama model: it interviews, then retrieves ONCE and writes the
+    分析研判 beside the verbatim statutes and the low-cost-first ladder;
+  * the owner's own ChatGPT plan (config.LLM_PROVIDER == "codex"): one message,
+    one long plain answer.
+
+Citation verification appears as a quiet line under the answer, not as the
+headline: the user came for the answer; the gates are why it can be trusted.
 
 Local:      python app.py
 HF Spaces:  live at huggingface.co/spaces/NoirOAO/legal-agent-demo. Deploying is
@@ -27,6 +26,7 @@ from __future__ import annotations
 import os
 import re
 import threading
+from functools import partial
 from html import escape
 
 import gradio as gr
@@ -36,8 +36,9 @@ from legal_agent.anti_hallucination.honesty import grade_honesty, lexicon_hit
 from legal_agent.anti_hallucination.verifier import verify_answer
 from legal_agent.data.bootstrap import ensure_corpus
 from legal_agent.data.database import connect
-from legal_agent.data.lookup import lookup_laws
+from legal_agent.data.lookup import lookup_laws, timing_note
 from legal_agent.data.statute_text import mark_provisos
+from legal_agent.dialogue import outside, quick
 from legal_agent.dialogue.codex_llm import codex_llm, codex_path
 from legal_agent.dialogue.flow import (
     SessionState,
@@ -50,6 +51,8 @@ from legal_agent.dialogue.flow import (
 )
 from legal_agent.dialogue.intake import FIELD_LABELS
 from legal_agent.dialogue.ollama_llm import ollama_available, ollama_llm
+from legal_agent.retrieval import bank as bank_mod
+from legal_agent.retrieval import prepared as prepared_mod
 from legal_agent.retrieval.retriever import retrieve_scored
 from legal_agent.tax import view as tax_view
 
@@ -217,6 +220,21 @@ details.fold p {white-space:pre-wrap}
   font-size:var(--fs-title); margin-bottom:6px}
 .empty-state ol {margin:6px 0 0; padding-left:20px}
 
+/* found articles: the plain sentence first, the statute one tap away */
+.law {border-top:1px solid var(--border-color-primary); padding:9px 0}
+.law:first-of-type {border-top:0}
+.law .ref {font-weight:600}
+.law .ask {font-size:var(--fs-meta); color:var(--muted)}
+.law details {font-size:var(--fs-meta); margin-top:3px}
+.law summary {cursor:pointer; color:var(--muted)}
+.law pre {white-space:pre-wrap; font-family:inherit; border-radius:6px; padding:10px; margin-top:6px;
+  background:var(--background-fill-secondary); line-height:1.7}
+.seccard ul, .seccard ol {margin:0; padding-left:20px}
+.seccard li {margin:4px 0; line-height:1.8}
+.why-ref {font-size:var(--fs-meta); color:var(--muted)}
+.offer button {text-align:left !important; justify-content:flex-start !important; white-space:normal !important;
+  font-weight:400 !important; line-height:1.6 !important}
+
 /* bottom-align the retrieval control row so buttons line up with the input box */
 .btnrow {align-items:flex-end}
 /* chatbot fixed height relaxes on small screens */
@@ -275,6 +293,19 @@ LOADING_HTML = (
 LOADING_PLAIN_HTML = (
     '<div class="loading"><span class="spin"></span>正在找條文、寫回答、逐條核對,大約 2 分鐘,這一頁先不要關…</div>'
 )
+
+LOADING_QUICK_HTML = '<div class="loading"><span class="spin"></span>正在找…</div>'
+
+EMPTY_STATE_QUICK = """
+<div class="empty-state">
+  <b>答案會顯示在這裡</b>
+  <ol>
+    <li>常見的問題有寫好的答案,馬上看得到</li>
+    <li>其他問題先列出最相關的法律,每一條都有一句白話說明</li>
+    <li>AI 再照這些條文,針對你的情況寫說明</li>
+  </ol>
+</div>
+"""
 
 # With a strong model the page is one answer, so the promise beside it says that.
 EMPTY_STATE_PLAIN = """
@@ -482,7 +513,7 @@ def _space_llm(prompt: str, short: bool = False) -> str:
         return _stub_llm(
             prompt,
             f"模型這次沒有執行({reason[:300]}),不產生推論。"
-            "未登入的訪客每日 GPU 額度約 2 分鐘,登入 Hugging Face 為 5 分鐘;"
+            "每位訪客每天的 GPU 額度由 Hugging Face 決定,沒登入約 2 分鐘,登入免費帳號約 5 分鐘。"
             "下方條文與處理順序不受影響。",
         )
 
@@ -760,8 +791,243 @@ def consult_step(message: str, history: list[dict], state: SessionState):
     yield history, state, _consult_result_html(result), ""
 
 
+# ── 公開頁:一句話進來,馬上有答案(dialogue/quick.py) ─────────────────────────
+OFFERS = 3
+_NOT_ADVICE = '<div class="note">這是參考,不是律師意見。</div>'
+
+
+def _quick() -> bool:
+    """The page a visitor without any local model gets."""
+    return not _codex_ready() and not ollama_available(model=config.OLLAMA_MODEL)
+
+
+def _card(title: str, inner: str, cls: str = "") -> str:
+    return f'<div class="seccard {cls}"><div class="t">{escape(title)}</div>{inner}</div>'
+
+
+def _full_text(statutes) -> str:
+    rows = "".join(
+        f"<p><b>{escape(s.statute_id + s.article_no)}</b><br>{escape(s.content)}"
+        + (f"<br>({escape(timing_note(s))})" if timing_note(s) else "") + "</p>" for s in statutes)
+    return f'<details class="fold"><summary>看這 {len(statutes)} 條的原文</summary>{rows}</details>' if rows else ""
+
+
+def _prepared_html(item: dict, conn) -> str:
+    from legal_agent.data.lookup import open_article
+
+    def refs(pairs) -> str:
+        names = "、".join(law + no for law, no in pairs)
+        return f' <span class="why-ref">({escape(names)})</span>' if names else ""
+
+    def points(rows, tag="ul") -> str:
+        return f"<{tag}>" + "".join(f"<li>{escape(p['t'])}{refs(p['a'])}</li>" for p in rows) + f"</{tag}>"
+
+    wanted = dict.fromkeys(tuple(a) for a in [*item["arts"], *(a for p in [*item["points"], *item["limit"]]
+                                                               for a in p["a"])])
+    statutes = [s for s in (open_article(law, no, conn) for law, no in wanted) if s]
+    sources = "".join(f'<li><a href="{escape(x["u"])}" target="_blank" rel="noopener">{escape(x["t"])}</a></li>'
+                      for x in item["src"])
+    return "".join([
+        f'<div class="note">你問的跟這一題一樣,答案已經先寫好:<b>{escape(item["q"])}</b><br>'
+        f"AI 事先寫好,{escape(prepared_mod.prepared().date)} 拿官方條文逐條核對過。</div>",
+        _card("先講結論", f'<div class="b">{escape(item["short"])}</div>', "primary"),
+        _card("為什麼", points(item["points"])),
+        _card("現在怎麼做", "<ol>" + "".join(f"<li>{escape(x)}</li>" for x in item["do"]) + "</ol>"),
+        _card("期限", points(item["limit"])) if item["limit"] else "",
+        _card("什麼情況會不一樣", f'<div class="b">{escape(item["depends"])}</div>') if item["depends"] else "",
+        _full_text(statutes),
+        f'<details class="fold"><summary>官方說明</summary><ul>{sources}</ul></details>' if sources else "",
+        _NOT_ADVICE,
+    ])
+
+
+def _articles_html(found) -> str:
+    rows = []
+    for hit, s in zip(found.hits, found.statutes, strict=True):
+        body = mark_provisos(s.content, '<mark class="proviso">', "</mark>", escape)
+        note = timing_note(s)
+        rows.append(
+            f'<div class="law"><span class="ref">{escape(s.statute_id + s.article_no)}</span>'
+            f'<div>{escape(hit.explain)}</div>'
+            + (f'<div class="ask">常見的問法:{escape(hit.question)}</div>' if hit.question else "")
+            + f"<details><summary>條文原文</summary><pre>{body}</pre>"
+            + (f"<p>{escape(note)}</p>" if note else "") + "</details></div>")
+    return _card(f"最相關的 {len(rows)} 條法律", "".join(rows)) if rows else ""
+
+
+def _backing_html(case: str, statutes, conn) -> str:
+    """Judgments on the same articles and the ladder, folded."""
+    from legal_agent.data.judgment_text import format_awards
+    from legal_agent.retrieval.judgments import related_judgments
+
+    out = ""
+    refs = related_judgments(list(statutes), conn=conn) if statutes else ()
+    if refs:
+        rows = "".join(
+            f"<p>{escape(r.cite or r.jid)}({escape(r.case_type or '案由不明')})"
+            + (f" {escape(format_awards(r.awards))}" if format_awards(r.awards) else "") + "</p>" for r in refs)
+        out += f'<details class="fold"><summary>引用相同條文的法院判決</summary>{rows}</details>'
+    ladder = escape(_clean_ladder(quick.steps(case, list(statutes))))
+    return out + ('<details class="fold"><summary>從不花錢到上法院的處理管道,和存證信函範本</summary>'
+                  f'<div class="ladder">{ladder}</div></details>')
+
+
+def _written_html(text: str, status: str = "", removed: int = 0) -> str:
+    """The model's answer, whole or half-way."""
+    parts, title, lines = [], "", []
+    for line in [*text.split("\n"), None]:
+        if line is None or line.strip() in quick.HEADINGS:
+            body = "\n".join(lines).strip()
+            if body:
+                parts.append((f"<b>{escape(title)}</b>" if title else "") + f'<div class="b">{escape(body)}</div>')
+            title, lines = (line or "").strip(), []
+        else:
+            lines.append(line)
+    foot = (f'<div class="loading"><span class="spin"></span>{escape(status)}</div>' if status else
+            '<div class="why-ref">AI 當場寫的,可能有錯,以下面的條文為準。引用的條號已經逐條核對'
+            + (f",拿掉了 {removed} 句對不上的" if removed else "") + "。</div>")
+    return _card("AI 針對你的情況寫的說明", "".join(parts) + foot, "primary")
+
+
+def _no_gpu_line(exc: Exception) -> str:
+    reason = str(getattr(exc, "message", None) or exc)
+    if "quota" in reason.lower():
+        return ('<div class="note">你今天的 AI 說明次數用完了。這是 Hugging Face 給每位訪客的每日額度:沒登入約 2 分鐘,'
+                '登入免費帳號約 5 分鐘。條文、白話說明和寫好的答案不受影響,可以一直問。</div>')
+    print(f"stream failed: {exc!r}", flush=True)
+    return '<div class="note">AI 這次沒有寫出說明,再按一次「送出」可以重試。下面的條文和白話說明照樣可用。</div>'
+
+
+def _offers(found) -> list[str]:
+    return [m.item["id"] for m in found.matches[:OFFERS]] if found else []
+
+
+def quick_step(message: str, history: list[dict], state: SessionState, chosen: str = "", refused: str = ""):
+    """The public page. Yields (chat, state, answer, input box, offered ids, id of the prepared answer shown).
+    `chosen`: a prepared question the visitor tapped. `refused`: the prepared answer he says is not his question."""
+    message = (message or "").strip()
+    if chosen:
+        item = prepared_mod.prepared().by_id[chosen]
+        history = [*history, {"role": "user", "content": item["q"]},
+                   {"role": "assistant", "content": "這題的答案在右邊(手機在下面)。"}]
+        conn = connect(config.DB_PATH)
+        try:
+            page = _prepared_html(item, conn)
+        finally:
+            conn.close()
+        state = SessionState(stage=Stage.READY_FOR_STAGE3, user_text=item["q"], last_answer=quick.prepared_text(item))
+        yield history, state, page, "", [], ""
+        return
+    if not message and not refused:
+        yield history, state, gr.update(), "", None, None
+        return
+
+    case = state.user_text if state.stage is Stage.READY_FOR_STAGE3 else ""
+    more = bool(case and not refused and quick.continues(case, message))
+    question = case if refused else f"{case}\n補充:{message}" if more else message
+    if refused:
+        history = [*history, {"role": "user", "content": "不是這題,照我寫的回答。"}]
+    else:
+        history = [*history, {"role": "user", "content": message}]
+    yield history, state, LOADING_QUICK_HTML, "", [], ""
+
+    conn = connect(config.DB_PATH)
+    try:
+        found = quick.search(question, conn)
+        if found.small_talk and not case:
+            history.append({"role": "assistant", "content": "把遇到的事寫一兩句就好,例如「退租後房東不退押金」。"})
+            yield history, state, _empty_state(), "", [], ""
+            return
+        if more or refused:
+            found = quick.without(found, refused)
+        if found.answer:
+            item = found.answer
+            history.append({"role": "assistant", "content": "這題有寫好的答案,在右邊(手機在下面)。"
+                            "不是你要問的,按「不是這題」。還有要補充的,直接接著寫。"})
+            state = SessionState(stage=Stage.READY_FOR_STAGE3, user_text=question,
+                                 last_answer=quick.prepared_text(item))
+            yield history, state, _prepared_html(item, conn), "", _offers(found)[1:], item["id"]
+            return
+
+        earlier = state.last_answer if more else ""
+        state = SessionState(stage=Stage.READY_FOR_STAGE3, user_text=question)
+        offers = _offers(found)
+        said = "照同一件事接著回答,在右邊(手機在下面)。" if more else "找到的法律在右邊(手機在下面)。"
+        history.append({"role": "assistant", "content": said + "還有要補充的,直接接著寫;要問別件事,先按「重新開始」。"})
+        far = ('<div class="note">這個問題離資料庫裡的法律有點遠,下面是最接近的。換個說法、寫出發生了什麼事,會找得比較準。</div>'
+               if found.far else "")
+        tax = ('<div class="note">想知道怎麼合法少繳稅、能省多少,上面的「合法節稅」會替你算。</div>'
+               if any(s.statute_id in ("所得稅法", "遺產及贈與稅法") for s in found.statutes[:3]) else "")
+        articles = _articles_html(found)
+        tail = articles + tax + _backing_html(question, found.statutes, conn) + _NOT_ADVICE
+        writers = [w for w in (outside.stream if outside.ready() else None, getattr(_SPACE_LLM, "stream", None)) if w]
+        if not writers or not found.statutes:
+            yield history, state, far + tail, "", offers, ""
+            return
+        yield history, state, far + _written_html("", "AI 正在寫說明,先看下面的條文…") + tail, "", offers, ""
+        for i, writer in enumerate(writers):
+            text = ""
+            try:
+                for text in writer(quick.prompt(found, earlier)):
+                    part = quick.visible(text)
+                    status = "還在寫…" if part else "正在比對條文和你的情況…"
+                    yield history, state, far + _written_html(quick.tidy(part), status) + tail, "", None, None
+            except Exception as exc:    # quota, queue, GPU: the page without it is complete
+                if len(quick.visible(text)) >= 80:
+                    break               # cut off half-way: what is there gets checked and shown
+                if i + 1 < len(writers):
+                    print(f"outside model failed, using the own one: {exc!r}", flush=True)
+                    continue
+                yield history, state, far + _no_gpu_line(exc) + tail, "", None, None
+                return
+            break
+        text, removed, _cited = quick.check(quick.tidy(quick.visible(text)), found, conn)
+        state.last_answer = text
+        yield history, state, far + (_written_html(text, removed=removed) if len(text) >= 40 else "") + tail, "", None, None
+    finally:
+        conn.close()
+
+
+def _with_offers(steps):
+    """Turn the ids `quick_step` yields into button updates."""
+    for chat_, state_, page, box, offers, shown in steps:
+        if offers is None:
+            buttons = [gr.update()] * (OFFERS + 2) + [gr.update()]
+        else:
+            items = prepared_mod.prepared().by_id if offers else {}
+            buttons = [gr.update(visible=bool(offers))]
+            buttons += [gr.update(value=items[offers[i]]["q"], visible=True) if i < len(offers)
+                        else gr.update(visible=False) for i in range(OFFERS)]
+            buttons += [gr.update(visible=bool(shown)), {"offers": offers, "shown": shown}]
+        yield (chat_, state_, page, box, *buttons)
+
+
+def send(message, history, state, _near):
+    """The send button: the public page, or the two local ways of working."""
+    if _quick():
+        yield from _with_offers(quick_step(message, history, state))
+    else:
+        for step in consult_step(message, history, state):
+            yield (*step, *[gr.update()] * (OFFERS + 3))
+
+
+def _tap(index: int, history, state, near):
+    yield from _with_offers(quick_step("", history, state, chosen=near["offers"][index]))
+
+
+def _refuse(history, state, near):
+    yield from _with_offers(quick_step("", history, state, refused=near["shown"]))
+
+
 def _empty_state() -> str:
-    return EMPTY_STATE_PLAIN if _codex_ready() else EMPTY_STATE
+    if _codex_ready():
+        return EMPTY_STATE_PLAIN
+    return EMPTY_STATE_QUICK if _quick() else EMPTY_STATE
+
+
+def _reset_all():
+    return (*consult_reset(), gr.update(visible=False), *[gr.update(visible=False)] * OFFERS,
+            gr.update(visible=False), {"offers": [], "shown": ""})
 
 
 def consult_reset():
@@ -786,7 +1052,23 @@ def check_citations(answer_text: str, as_of: str) -> str:
 
 
 # ── 法規檢索 ─────────────────────────────────────────────────────────────────
+def _found_cards(query: str) -> str:
+    conn = connect(config.DB_PATH)
+    try:
+        found = quick.search(query, conn)
+    finally:
+        conn.close()
+    if not found.statutes:
+        return '<div class="note">沒有找到。換個說法,寫出發生了什麼事。</div>'
+    far = '<div class="note">離資料庫裡的法律有點遠,下面是最接近的。</div>' if found.far else ""
+    return far + _articles_html(found)
+
+
 def explore_retrieval(query: str, as_of: str) -> str:
+    """No date: the question bank over every law here. With a date: the 18 laws
+    whose earlier versions are kept, by the versioned index."""
+    if not (as_of or "").strip() and (query or "").strip():
+        return _found_cards(query)
     conn = connect(config.DB_PATH)
     try:
         scored = retrieve_scored(query or "", as_of_date=(as_of or None), conn=conn)
@@ -824,7 +1106,7 @@ def compare_timeslice(query: str) -> str:
 # ── 評測結果 ─────────────────────────────────────────────────────────────────
 STATS = """
 <div class="statgrid">
-  <div class="stat"><div class="num">24 類 100%</div><div class="lbl">植入錯誤抓取率(零誤報)</div></div>
+  <div class="stat"><div class="num">22 類 100%</div><div class="lbl">植入錯誤抓取率(零誤報)</div></div>
   <div class="stat"><div class="num">100%</div><div class="lbl">法條涵蓋率(含部分命中;嚴格 73%)</div></div>
   <div class="stat"><div class="num">435</div><div class="lbl">收錄判決(判賠金額逐字讀自主文)</div></div>
   <div class="stat"><div class="num">100%</div><div class="lbl">錯誤前提偵測(32/32)</div></div>
@@ -853,7 +1135,12 @@ _SPACE_LLM = None
 if config.LLM_PROVIDER == "hf":
     from legal_agent.dialogue.hf_llm import hf_llm
 
-    _SPACE_LLM = hf_llm()
+    try:
+        _SPACE_LLM = hf_llm()
+    except Exception as exc:
+        print(f"{config.HF_MODEL} not loaded ({exc!r}), using {config.HF_FALLBACK}", flush=True)
+        _SPACE_LLM = hf_llm(config.HF_FALLBACK)
+    print(f"language model ready: {_SPACE_LLM.model_id}", flush=True)
 
 
 def _build_dense_index() -> None:
@@ -869,24 +1156,57 @@ def _build_dense_index() -> None:
         conn.close()
 
 
-if config.EMBED_BACKEND == "st":
-    # In a thread: embedding the corpus on CPU took 578 s locally (RESULTS.md
-    # §12), and the page is usable meanwhile — retrieval is BM25 alone until
-    # the index file exists, exactly as after a plain `pip install`.
+def _warm_up() -> None:
+    try:
+        prepared_mod.prepared()
+        bank_mod.warm_up()
+        print("question bank ready", flush=True)
+    except Exception as exc:    # the page still ranks by words
+        print(f"embedder not ready, ranking by words only: {exc!r}", flush=True)
+
+
+if _quick():
+    # In a thread; until it is done a question is ranked by its words. The old
+    # dense index is NOT built here: the embedder answers one request at a time,
+    # and embedding the corpus (578 s locally, RESULTS.md §12) would keep every
+    # visitor waiting behind it.
+    threading.Thread(target=_warm_up, daemon=True).start()
+elif config.EMBED_BACKEND == "st":
     threading.Thread(target=_build_dense_index, daemon=True).start()
 
+
+def _hero() -> str:
+    if _codex_ready():
+        return HERO.replace("、回答幾個問題,就會看到適用的法條原文、白話說明,和從不花錢到上法院的處理步驟。",
+                            ",就會看到結論、理由、現在怎麼做,和一段可以直接傳給對方的話。")
+    if _quick():
+        return HERO.replace("、回答幾個問題,就會看到適用的法條原文、白話說明,和從不花錢到上法院的處理步驟。",
+                            ",馬上看到答案,或最相關的法律和每一條的白話說明,還有從不花錢到上法院的處理步驟。")
+    return HERO
+
+
+def _footer() -> str:
+    if not (_codex_ready() or _quick()):
+        return FOOTER
+    laws = 18 + len(lookup_laws()) if _codex_ready() else bank_mod.law_count()
+    return (FOOTER.replace("(18 部民生法規、3,758 條現行條文)", f"({laws} 部法規)")
+            .replace("資料庫沒有涵蓋的問題,系統會直接說不知道,不會硬答。", ""))
+
+
+_ONE_MESSAGE = _codex_ready() or _quick()
+
 with gr.Blocks(title="Legal Agent") as demo:
-    gr.HTML(HERO.replace("、回答幾個問題,就會看到適用的法條原文、白話說明,和從不花錢到上法院的處理步驟。",
-                         ",就會看到結論、理由、現在怎麼做,和一段可以直接傳給對方的話。")
-            if _codex_ready() else HERO)
+    gr.HTML(_hero())
 
     with gr.Tab("法律諮詢"):
-        gr.Markdown("把遇到的事寫下來就好,一次寫完也可以。" if _codex_ready() else
+        gr.Markdown("把遇到的事寫下來就好,一次寫完也可以。" if _ONE_MESSAGE else
                     "描述問題,依提問補齊事實;資料齊備後,系統檢索一次並給出法源、說明與處理順序。")
+        if _quick() and outside.ready():
+            gr.Markdown(outside.NOTICE)
         with gr.Row():
             with gr.Column(scale=5):
                 chat = gr.Chatbot(value=_fresh_chat(), label="諮詢對話", height=460, elem_classes=["consult-chat"])
-                msg_in = gr.Textbox(label="輸入", lines=2, placeholder="多個問題可分行回答")
+                msg_in = gr.Textbox(label="輸入", lines=2, placeholder="例如:退租後房東不退押金" if _ONE_MESSAGE else "多個問題可分行回答")
                 with gr.Row():
                     btn_send = gr.Button("送出", variant="primary")
                     btn_reset = gr.Button("重新開始")
@@ -900,21 +1220,31 @@ with gr.Blocks(title="Legal Agent") as demo:
                         ["我的品牌名稱被別人搶先註冊商標,可以要回來嗎?"],
                     ],
                     inputs=[msg_in],
-                    label="範例" if _codex_ready() else "範例開場(最後一則資料庫未涵蓋,系統應誠實說不知道)",
+                    label="範例" if _ONE_MESSAGE else "範例開場(最後一則資料庫未涵蓋,系統應誠實說不知道)",
                 )
             with gr.Column(scale=7):
+                with gr.Column(visible=False, elem_classes=["offer"]) as offer_box:
+                    gr.Markdown("**這幾題已經有寫好的答案,跟你的一樣就點:**")
+                    offer_buttons = [gr.Button("", visible=False, size="sm") for _ in range(OFFERS)]
+                btn_refuse = gr.Button("不是這題,照我寫的回答", visible=False, size="sm")
                 consult_out = gr.HTML(value=_empty_state(), label="諮詢結果", elem_id="answer")
         consult_state = gr.State(SessionState())
+        near = gr.State({"offers": [], "shown": ""})
         # On a phone the answer is below the chat, so go there when it is ready.
         show = ("() => { const a = document.getElementById('answer');"
                 " if (window.innerWidth < 800 && a && a.querySelector('.seccard'))"
                 " a.scrollIntoView({behavior: 'smooth'}); }")
+        answer_outputs = [chat, consult_state, consult_out, msg_in, offer_box, *offer_buttons, btn_refuse, near]
         gr.on(
-            [btn_send.click, msg_in.submit], consult_step,
-            [msg_in, chat, consult_state], [chat, consult_state, consult_out, msg_in],
-            trigger_mode="once",
+            [btn_send.click, msg_in.submit], send,
+            [msg_in, chat, consult_state, near], answer_outputs,
+            trigger_mode="once", api_name="ask",
         ).then(None, js=show)
-        btn_reset.click(consult_reset, [], [chat, consult_state, consult_out, msg_in])
+        for i, button in enumerate(offer_buttons):
+            button.click(partial(_tap, i), [chat, consult_state, near], answer_outputs,
+                         api_name=False).then(None, js=show)
+        btn_refuse.click(_refuse, [chat, consult_state, near], answer_outputs, api_name=False).then(None, js=show)
+        btn_reset.click(_reset_all, [], answer_outputs)
 
     with gr.Tab("合法節稅"):
         gr.Markdown("寫下你家的情況,會算出每一種合法省稅的方法能替你省多少、期限是哪天、要準備什麼、哪裡算越線。")
@@ -960,10 +1290,9 @@ with gr.Blocks(title="Legal Agent") as demo:
 
     with gr.Tab("法規檢索"):
         gr.Markdown(
-            "資料庫收錄 18 部民生法規、3,758 條現行條文(民法、刑法、消保法、勞基法、"
-            "勞保條例、就服法、性平工作法、個資法、道交條例、強制車險法、公寓大廈、"
-            "租賃住宅、家暴法、噪音管制、社維法及其處理辦法、民事訴訟法、鄉鎮市調解條例)。\n\n"
-            "同一事實、不同基準日:2025-06-11 生效的社維法第72條,在 2024 時點不會成為候選。"
+            f"用平常的話寫,會從 {bank_mod.law_count()} 部法規裡找出最相關的 10 條,每條附一句白話說明。\n\n"
+            "要查以前的規定就填基準日:民法、刑法、勞基法、消保法等 18 部保留了各個時期的版本。例如 "
+            "2025-06-11 生效的社維法第72條,在 2024 時點不會出現。"
         )
         q_in = gr.Textbox(value=DEFAULT_QUERY, label="事實描述")
         with gr.Row(elem_classes=["btnrow"]):
@@ -979,11 +1308,13 @@ with gr.Blocks(title="Legal Agent") as demo:
         gr.HTML(STATS)
         gr.Markdown(load_results_md())
 
-    gr.HTML(FOOTER.replace("(18 部民生法規、3,758 條現行條文)", f"({18 + len(lookup_laws())} 部法規)")
-            .replace("資料庫沒有涵蓋的問題,系統會直接說不知道,不會硬答。", "")
-            if _codex_ready() else FOOTER)
+    gr.HTML(_footer())
     demo.load(check_citations, [ans_in, asof_1], out_check)
     demo.load(compare_timeslice, [q_in], out_retr)
+
+# Without this Gradio answers one visitor at a time: the next one would wait for the
+# whole of the answer before his. Turns on the GPU are queued by the host itself.
+demo.queue(default_concurrency_limit=20)
 
 if __name__ == "__main__":
     demo.launch(

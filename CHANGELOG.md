@@ -6,6 +6,34 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
 
 ## Unreleased
 
+### Changed
+
+- **The public page answers at once.** One message, no interview:
+  1. 352 everyday questions have an answer written beforehand, checked against the
+     articles and dated. It is shown when the question is the same; a near one is
+     offered as a button.
+  2. Any other question gets the ten nearest articles of 270 laws, each with one plain
+     sentence. This needs no model, so it is there however many questions were asked.
+  3. The model then writes a short answer from those articles, streamed. Its citations
+     are checked when it is done and a sentence that fails is removed.
+- **A stronger model writes it**: `Qwen/Qwen3.5-9B` instead of Qwen2.5-7B. It first settles
+  who is who, which article decides and which exception applies, out of sight, and then
+  answers. Better than the 7B in 15 of 21 blind comparisons (RESULTS §16). If it cannot be
+  loaded, the Space uses the 7B.
+- Optional and off: with the owner's `OPENROUTER_API_KEY` a free outside model writes the
+  answer and the own one is the backup. It was better in 19 of 21 blind comparisons; the
+  page then says that the question leaves the site.
+- When a visitor's GPU time is used up, the page says whose limit it is and keeps
+  everything else. One written answer now reserves 40 s instead of 60, so two or three
+  fit into a day without an account, not one.
+- Visitors are answered side by side, up to twenty. Before, the second one waited until the
+  first one's answer was complete.
+- **Search in everyday words** (`retrieval/bank.py`): a governing article among the first
+  ten for 86 of 95 unseen real questions, 63 before (RESULTS §16). The 法規檢索 tab uses
+  it when no date is given; with a date it still searches the 18 laws whose earlier
+  versions are kept.
+- With a local Ollama model or the ChatGPT mode the page works as before.
+
 ### Added
 
 - **合法節稅 tab** (`legal_agent/tax/`). A typed description of a household goes

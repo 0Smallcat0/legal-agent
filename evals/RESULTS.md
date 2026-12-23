@@ -34,6 +34,7 @@ identically.
 | out-of-scope refused / in-scope falsely refused | **16/20 · 2/15** — both directions, because only measuring the first hid the second. The two no longer refused ask about 民事訴訟法, which §13 added; their expected values were left as written (18/20 before) | `honesty_probe`, 35 cases, retrieval only |
 | retrieval recall, real user wording | **349/356 (98%)**, 5.9 unexpected articles per session (348 before §13's 民事訴訟法 import, twice on the same machine) | `real_recall`, 168 stored sessions, k=8, `dense_fallbacks` 0 |
 | the same, after a plain `pip install` (no dense index) | **321/356** (published as 320; re-measured 321 on 2026-10-20, identical on 23906c0, and 321 again after §13) | `real_recall`, `dense_fallbacks` 168/168 |
+| the public page's search, 95 real questions never tuned on: a governing article in the first ten | **86/95 (91%)**, 63/95 before; all governing articles 0.71, 0.40 before | §16 |
 | deadlines quoted from the retrieved articles | **69/168 sessions** | counted over the 168 stored sessions |
 | first action names the reader's own documents | **83/168 sessions** | counted, same sessions |
 | 存證信函 template, law quoted verbatim | **168/168 sessions** | counted, same sessions |
@@ -1812,6 +1813,65 @@ plain install, lexical only.
 python -m legal_agent.evaluation.mutation                # 33,627/33,627, 0/3,758
 python -m legal_agent.evaluation.judgment_qa evals/judgment_qa_holdout_v1.json
 python -m pytest tests/test_verifier.py tests/test_retriever.py tests/test_dialogue.py -q
+```
+
+## §16 — search by the questions people ask, and answers written beforehand (2026-12-23)
+
+The public page no longer searches 18 laws by the words of the statute. A language
+model wrote 38,519 everyday questions for 16,547 articles of 270 laws, and a visitor's
+question is compared with those (`retrieval/bank.py`): bge-m3 turned to 256 dimensions
+by a matrix trained on our own questions, BM25, and a linear ranker with 13 features.
+No public question set was used for training.
+
+**Measured once, after everything was fixed**, both searches on the same questions with
+the same embedder (no fallback to words):
+
+| unseen questions | | one governing article in the first 10 | every governing article, first 10 | first 20 |
+|---|---|---|---|---|
+| 95 real questions with the governing articles opened by us (50 collected for this test, 20 + 25 from `realq/`) | before | 63/95 (66%) | 0.40 | 0.52 |
+| | now | **86/95 (91%)** | **0.71** | 0.81 |
+| 197 test questions of a public set of lawyers' answers (measured on only) | before | 43% | 0.25 | 0.31 |
+| | now | **77%** | **0.51** | 0.60 |
+
+- **What it does not say.** 0.71 is below the 0.82 that the best public system reports
+  for the same measure on STARD (Belgian law, another set of questions, so not the same
+  test). A question with four governing articles usually finds two or three of them.
+- **Labels.** The governing articles of the 95 were named by a language model with the
+  statute open, not by a lawyer.
+- **More laws, harder test.** The old search knew 18 laws. Part of the gain is that the
+  right law is now there at all.
+
+**Prepared answers** (`retrieval/prepared.py`): 352 everyday questions, each answer
+checked against the opened articles by a second reader. The final test was 60 reworded questions
+that have an answer and 30 look-alikes that have none:
+
+| | |
+|---|---|
+| shown straight away, right / wrong | 10 / 0 of 60 |
+| a look-alike answered by mistake | 1 of 30 |
+| the right one is among the three offered as buttons | 60 of 60 |
+
+The level was set for few wrong answers, so most rewordings are offered as a button and
+the visitor decides. It was raised from .90 to .94 after this test had been seen
+(at .90: 16 / 0 and 3 of 30), so 1 of 30 is not an independent figure. The page names
+the prepared question it matched and has a button 「不是這題」.
+
+**The page's own written answer.** Two blind comparisons by Claude Opus, answers in random
+order, on 25 real questions that were also used to choose the prompt (so not an unseen test):
+
+| compared | better | wrong article content | wrong way round |
+|---|---|---|---|
+| new page with Qwen2.5-7B against the page before (searched by words only in this run) | **22** : 3 | 7 against 15 | 7 against 13 |
+| Qwen3.5-9B that settles the case first (4-bit, local) against Qwen2.5-7B, 21 questions | **15** : 6 | 4 against 8 | 6 against 4 |
+| `nvidia/nemotron-3-ultra-550b-a55b:free` at OpenRouter against Qwen3.5-9B, same prompt and articles, 21 questions | **19** : 2 | 5 against 2 | 2 against 6 |
+
+The second line is why the Space runs the 9B now. The third is what the optional outside
+model would add; it is off, because it sends the question to two other companies. Six of 21 answers that contain something
+the wrong way round is still too many to rely on: the articles stay under every answer,
+and the prepared answers, which were checked, come first.
+
+```bash
+python -m pytest tests/test_question_bank.py tests/test_quick_page.py -q
 ```
 
 ## More
