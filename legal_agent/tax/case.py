@@ -10,6 +10,7 @@ import datetime as dt
 import re
 from dataclasses import dataclass, field, replace
 
+from ..currency import split as split_currency
 from .income import CHILD, PARENT, SELF, SIBLING, SPOUSE, Person
 from .params import PROFESSIONS
 
@@ -124,6 +125,7 @@ FLAGS = [
     ("goods", r"賣東西|網拍|商品|貨|擺攤|開(?:小)?店|賣衣服|蝦皮"),
     ("abroad", r"出國|(?:國外|海外)(?:念書|讀書|工作|留學)|留學|移民|長住國外"),
     ("foreign_client", r"(?:國外|海外|外國|美國|日本)(?:的)?(?:客戶|公司|案主|平台)|Fiverr|fiverr|Upwork|upwork"),
+    ("foreign_prize", r"(?:國外|海外|外國|美國|日本|歐洲|韓國)[^,。;]{0,8}(?:比賽|競賽|獎金)"),
     ("renounce", r"拋棄繼承|拋棄"),
     ("inherited", r"繼承(?:來)?的|繼承|留給我的房"),
     ("allowance", r"孝親費|給爸媽(?:的)?生活費"),
@@ -176,6 +178,7 @@ class Case:
     heir_disabled: int = 0
     receivers: int = 1
     givers: int = 1
+    foreign: list[str] = field(default_factory=list)     # amounts in foreign money: nothing is computed
     blocked: str = ""           # an income this program has no rates for
     flags: set[str] = field(default_factory=set)
     read: list[tuple[str, str]] = field(default_factory=list)
@@ -255,7 +258,10 @@ def _normalise(text: str) -> str:
 
 def parse(text: str, year: int = 115) -> Case:
     c = Case(year=year)
-    t = _normalise(text or "")
+    text, c.foreign = split_currency(text or "")
+    if c.foreign:
+        return c
+    t = _normalise(text)
     toks = _tokens(t)
     me = Person("你")
     people: list[dict] = [{"p": me, "aged": False}]
@@ -510,6 +516,9 @@ def parse(text: str, year: int = 115) -> Case:
         c.profession = "程式設計師"
     elif c.fee and not named:
         c.assumed.append("接案的費用率先用 20%(程式設計師、美術工藝都是這個數字),別的職業不同")
+
+    if c.prize and "foreign_prize" in c.flags:
+        c.assumed.append("比賽先當成是在台灣參加的,獎金算國內所得(所得稅法第 8 條);在國外參加的不能照這樣算")
 
     _settle(c, people, t)
     return c

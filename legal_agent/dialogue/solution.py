@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, replace
 
 from legal_agent.anti_hallucination.verifier import _parse_number
+from legal_agent.currency import split as split_currency
 from legal_agent.retrieval.families import _CIVIL_RANGES, _CROSS_CUTTING, statute_family
 
 # §9 / 環保局 exclusion note — ALWAYS present in the output (spec: this must appear).
@@ -689,6 +690,7 @@ def claim_amount(collected_facts: dict) -> tuple[ClaimAmount | None, tuple[str, 
     able to say which is the claim, so the rung asks. A figure the user says they
     want back (「欠我三十萬」「把八萬塊要回來」) is the claim even when others appear."""
     said = " ".join(str(v) for v in (collected_facts or {}).values() if v)
+    said, foreign = split_currency(said)
     marked: dict[tuple[int, int], str] = {}
     plain: dict[tuple[int, int], str] = {}
     rates: set[int] = set()
@@ -734,6 +736,8 @@ def claim_amount(collected_facts: dict) -> tuple[ClaimAmount | None, tuple[str, 
     if len(marked) == 1:
         (low, high), phrase = next(iter(marked.items()))
         return ClaimAmount(low, high, phrase), ()
+    if foreign:                                   # 「3 萬美元」 is not 30,000 元, and there is no rate here
+        return None, tuple(foreign)
     if not marked and len(plain) == 1 and not vague:
         (low, high), phrase = next(iter(plain.items()))
         return ClaimAmount(low, high, phrase), ()
@@ -774,7 +778,9 @@ def _litigation_rung(collected_facts: dict, domain: str | None) -> Rung:
         if _track(claim.high, domain)[0] != track:
             claim, phrases = None, (claim.said,)
     if claim is None:
-        ask = (f"你提到了好幾個金額(「{'」「'.join(phrases[:4])}」),不知道哪一個是你要請求的"
+        ask = (f"你提到的「{'」「'.join(phrases[:4])}」是外幣,請換成新台幣"
+               if phrases and split_currency(phrases[0])[1] else
+               f"你提到了好幾個金額(「{'」「'.join(phrases[:4])}」),不知道哪一個是你要請求的"
                if len(phrases) > 1 else f"你提到的「{phrases[0]}」不是確切的請求金額"
                if phrases else "你還沒說要向對方請求多少錢")
         return Rung(
