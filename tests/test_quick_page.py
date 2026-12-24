@@ -261,3 +261,27 @@ def test_someone_in_danger_reads_the_helpline_first_on_every_page(monkeypatch, e
 def test_no_helpline_without_a_sign_of_danger():
     pages, _ = drive(QUESTION + ",我對他死心了,想死心就好")
     assert not any("1925" in p for p in pages if isinstance(p, str))
+
+
+def test_cheated_with_the_quota_used_up_gets_165_and_not_the_sellers_fine(monkeypatch):
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(fail=RuntimeError("You have exceeded your GPU quota")))
+    _, last = drive("網路買演唱會票被騙 3000 元")
+    top = last[2].split(app._TAIL)[0]
+    assert "打165" in top and "派出所" in top and "加價" not in top
+
+
+def test_near_cards_nobody_picked_are_closed_and_say_so(monkeypatch):
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(fail=RuntimeError("You have exceeded your GPU quota")))
+    monkeypatch.setattr(cards, "nearest", lambda found: cards.Answer(maybe=[WALL]))
+    _, last = drive(QUESTION)
+    assert f"<summary>{WALL.situation}</summary>" in last[2] and "分不出你是哪一邊" in last[2]
+    assert "和你最像的情況" not in last[2] and app._NOTHING not in last[2]
+    monkeypatch.setattr(cards, "nearest", lambda found: cards.Answer())
+    assert app._NOTHING in drive(QUESTION)[1][2]
+
+
+def test_the_limit_stands_under_the_answer(monkeypatch):
+    shown_first(monkeypatch, WALL, KEEP)
+    monkeypatch.setattr(app, "_SPACE_LLM", Writer(PICKED))
+    _, last = drive(QUESTION)
+    assert "大約每六題有一題沒答到問的事" in last[2]

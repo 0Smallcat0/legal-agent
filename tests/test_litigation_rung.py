@@ -181,3 +181,14 @@ def test_several_amounts_are_named_back_in_the_question():
 
 def test_the_party_being_claimed_against_gets_no_litigation_rung():
     assert _litigation("他說我欠他二十萬", stance="respondent") is None
+
+
+@pytest.mark.parametrize("said", ["房東欠我 3 萬美元押金", "對方欠我5千美金不還", "他欠我 US$3,000", "欠我三十萬人民幣", "朋友欠我 8 萬日圓"])
+def test_a_claim_in_foreign_money_is_not_priced(said):
+    claim, asked = claim_amount({"problem": said})
+    assert claim is None and len(asked) == 1
+
+
+def test_a_claim_in_new_taiwan_dollars_next_to_foreign_money():
+    claim, _ = claim_amount({"problem": "我花 5 萬日圓買相機借他,他欠我 8 萬元"})
+    assert claim.low == claim.high == 80_000

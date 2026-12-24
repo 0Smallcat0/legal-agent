@@ -142,6 +142,10 @@ def answer(question: str, today: dt.date | None = None) -> str:
         return INTRO + _browse()
     c = parse(question)
     a = advise(c, question, today)
+    if c.foreign:
+        amounts = "、".join(f"「{x}」" for x in c.foreign)
+        return (f'<div class="verdict marginal">{_say(amounts + "是外幣,請換成新台幣再寫一次")}</div>'
+                f'<div class="note">{_say("這裡只會算新台幣,也沒有匯率,所以這次什麼都沒有算。")}</div>' + render(c, a))
     if not (a.headline or a.findings or a.topics):
         return ('<div class="verdict marginal">這句話裡沒有讀到跟稅有關的金額或情況</div>'
                 f'<div class="note">{_say("可以這樣寫:" + EXAMPLES[0])}<br>'

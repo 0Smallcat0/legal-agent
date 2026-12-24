@@ -203,3 +203,33 @@ def test_the_page_says_who_is_claimed_by_whom():
     text = "我年薪 80 萬,爸爸 71 歲沒有收入,媽媽 66 歲,有一個姊姊年薪 130 萬"
     a = advise(parse(text), text, TODAY)
     assert "爸爸、媽媽都給姊姊報" in a.notes[0]
+
+
+@pytest.mark.parametrize("money", [
+    "US$1,500", "USD 1,500", "1500usd", "$1,500 USD", "1,500 美元", "1500美金", "一千五百美元", "3 萬美元", "US$ 1.5萬", "5k usd",
+    "1500 鎂", "50 萬日圓", "JPY 500000", "¥500,000", "€8,000", "8000 歐元", "£5000", "HK$200,000", "港幣 20 萬",
+    "人民幣 10 萬", "RMB 100000", "S$5,000", "9000 澳幣", "韓元 300 萬"])
+@pytest.mark.parametrize("before", ["我年薪 60 萬,國外比賽獎金 ", "接案收入"])
+def test_foreign_money_is_never_computed(before, money):
+    page = answer(before + money)
+    assert "是外幣" in page and "換成新台幣" in page
+    assert "年度的所得稅" not in page and "我讀到的" not in page
+
+
+@pytest.mark.parametrize("money", ["48,000 元", "48000元", "$48,000", "NT$48,000", "NTD 48000", "新台幣 48,000 元", "4 萬 8",
+                                   "US$1,500(約 48,000 元)", "48,000 元(US$1,500)", "US$1,500,折合台幣 48,000 元"])
+def test_new_taiwan_dollars_are_read_as_before(money):
+    c = parse("我年薪 60 萬,比賽獎金 " + money)
+    assert not c.foreign and c.prize == 48000 and c.people[0].salary == 600_000
+
+
+@pytest.mark.parametrize("text", ["美股賺了80萬要報稅嗎", "日本客戶接案一年 50 萬元", "我會 PHP 8 和 CSS 3,接案 80 萬", "我年薪100萬,在美國工作",
+                                  "年薪 120 萬,買美元基金配息 3 萬元台幣"])
+def test_a_foreign_country_is_not_foreign_money(text):
+    assert not parse(text).foreign
+
+
+def test_a_prize_from_abroad_says_what_was_assumed():
+    page = answer("年薪 60 萬,國外比賽獎金 5 萬元")
+    assert "在國外參加的不能照這樣算" in page and "通常先扣了" not in page
+    assert "通常先扣了" in answer("年薪 60 萬,比賽獎金 5 萬元")

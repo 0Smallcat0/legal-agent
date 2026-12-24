@@ -30,7 +30,7 @@ DIM, SCALE = 256, 200.0
 WHOLE, PART, PARTS = 24, 8, 3       # cards by the whole message, by each question in it, questions looked at
 RULES = 8                           # plain article sentences behind them, for what no card covers
 QUESTIONS, EACH, MOST = 4, 2, 5     # shown: questions answered, cards for each, cards together
-NEAREST = 3                         # shown when no model can pick
+NEAREST, NEAR = 3, .9               # offered closed when no model can pick, and how near they must be
 
 PROMPT = """一個沒有法律背景的臺灣人問了下面的問題。你從已經核對過的「卡片」裡,挑出能回答他的。你只挑卡片,不自己寫法律。
 
@@ -71,6 +71,7 @@ class Card:
 class Answer:
     groups: list[list[Card]] = field(default_factory=list)      # one per question of the visitor
     left: list[str] = field(default_factory=list)               # his questions no card answers
+    maybe: list[Card] = field(default_factory=list)             # same subject, nobody checked that they fit
 
     @property
     def cards(self) -> list[Card]:
@@ -103,8 +104,9 @@ class Deck:
         if len(self.rows) != len(self.cards):
             raise RuntimeError("cards and their vectors differ in length")
 
-    def nearest(self, vec: np.ndarray, k: int) -> list[int]:
-        return [int(i) for i in np.argsort(-(self.rows @ prepared_mod.prepared().project(vec)))[:k]]
+    def nearest(self, vec: np.ndarray, k: int, least: float = -9.0) -> list[int]:
+        score = self.rows @ prepared_mod.prepared().project(vec)
+        return [int(i) for i in np.argsort(-score)[:k] if score[i] >= least]
 
     @lru_cache(maxsize=1)  # noqa: B019 - one instance per process
     def _words(self) -> dict:
@@ -226,8 +228,30 @@ def read(text: str, choice: dict[int, Card], message: str, done: bool = True) ->
 
 
 def nearest(found) -> Answer:
-    """No model could pick: the nearest cards, said to be only that."""
+    """No model could pick. Distance finds the subject, not the side: 「買票被騙」
+    lies next to 「把票加價賣掉」, 「我的狗咬人」 next to 「我的狗被咬」. So no card is
+    given as the answer; the near ones are offered closed, by their situation."""
     if found.vec is None or found.far:
         return Answer()
     d = deck()
-    return Answer([[d.cards[i]] for i in d.nearest(found.vec, NEAREST)])
+    return Answer(maybe=[d.cards[i] for i in d.nearest(found.vec, NEAREST, NEAR)])
+
+
+CHEATED = "剛剛發現被詐騙匯款出去，現在馬上要做什麼？"
+_CHEATED = re.compile(r"被騙|被\S{0,6}詐騙|受騙|遭詐|遇到詐騙|騙了?我|騙走|假的?\S{0,5}(?<!發)票")
+_ONLINE = re.compile(r"網|匯|轉帳|投資|票|點數|賣家|詐騙|蝦皮|臉書|社團|FB|IG|LINE", re.I)
+_GONE = re.compile(r"(?:匯款|匯錢|轉帳|付款|付了?錢|付了).{0,12}(?:封鎖|失聯|消失|不見|人間蒸發|已讀不回)")
+_NOT_HIS_LOSS = re.compile(r"車手|警示|提款卡|拿去|幫\S{0,6}領|被告|我(?:去|是|有)?騙|騙了?(?:人|別人|他|她|對方|朋友|客人)")
+
+
+def cheated(text: str) -> bool:
+    """Has the writer lost money to a fraud? Then the first hour counts."""
+    return bool(((_CHEATED.search(text) and _ONLINE.search(text)) or _GONE.search(text)) and not _NOT_HIS_LOSS.search(text))
+
+
+def with_165(answer: Answer, text: str) -> Answer:
+    """Someone cheated reads 165 and the police first, whatever was picked or not."""
+    if not cheated(text) or "165" in answer.text():
+        return answer
+    first = next(card for card in deck().cards if card.situation == CHEATED)
+    return Answer([[first], *answer.groups], answer.left, [c for c in answer.maybe if c is not first])

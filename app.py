@@ -883,20 +883,25 @@ def _picked_html(answer, status: str = "", picked: bool = True) -> str:
         names = "、".join(law + no for law, no in card.articles)
         rows.append(f'<b>{escape(card.situation or "相關的規定")}</b><div class="b">{escape(card.text)}'
                     f' <span class="why-ref">({escape(names)})</span></div>')
-    if not rows:
+    if not rows and not answer.maybe:
         return _card("你的情況", f'<div class="loading"><span class="spin"></span>{escape(status)}</div>', "primary") if status else ""
     left = "、".join(f"「{q}」" for q in answer.left)
     if left:
         rows.append(f'<div class="note">你還問了{escape(left)}。這一點沒有寫好的說明,請看下面的條文。</div>')
     if status:
         rows.append(f'<div class="loading"><span class="spin"></span>{escape(status)}</div>')
-    else:
-        rows.append('<div class="why-ref">每一段都是事先寫好、拿官方條文核對過的;'
-                    + ("AI 只負責挑出和你最像的情況。" if picked else "這幾段是電腦按相近程度找的。")
+    elif rows:
+        rows.append('<div class="why-ref">每一段都是事先寫好、拿官方條文核對過的'
+                    + (";AI 只負責挑出和你最像的情況。實測 146 題,大約每六題有一題沒答到問的事。" if picked else "。")
                     + "粗體字寫的情況和你不一樣時,答案就可能不同。</div>")
-    out = _card("和你最像的情況", "".join(rows), "primary")
+    out = _card("和你最像的情況", "".join(rows), "primary") if rows else ""
     if answer.steps and not status:
         out += _card("現在怎麼做", "<ol>" + "".join(f"<li>{escape(x)}</li>" for x in answer.steps) + "</ol>")
+    if answer.maybe:
+        out += _card("題目相近的說明", '<div class="note">程式只看得出題目相近,分不出你是哪一邊。情況和你一樣的才點開。</div>'
+                     + "".join(f'<details class="fold"><summary>{escape(card.situation)}</summary><div class="b">{escape(card.text)}'
+                               f' <span class="why-ref">({escape("、".join(law + no for law, no in card.articles))})</span></div>'
+                               f'<ol>{"".join(f"<li>{escape(x)}</li>" for x in card.steps)}</ol></details>' for card in answer.maybe))
     return out
 
 
@@ -908,10 +913,10 @@ _FAILED = "AI 這次沒有挑出來"
 def _no_gpu_line(exc: Exception) -> str:
     reason = str(getattr(exc, "message", None) or exc)
     if "quota" in reason.lower():
-        return ('<div class="note">你今天的 AI 次數用完了,下面是電腦按相近程度找的。這是 Hugging Face 給每位訪客的每日額度:沒登入約 2 分鐘,'
+        return ('<div class="note">你今天的 AI 次數用完了,這次沒有 AI 替你挑答案。這是 Hugging Face 給每位訪客的每日額度:沒登入約 2 分鐘,'
                 '登入免費帳號約 5 分鐘。寫好的答案和條文不受影響,可以一直問。</div>')
     print(f"stream failed: {exc!r}", flush=True)
-    return f'<div class="note">{_FAILED},再按一次「送出」可以重試。下面是電腦按相近程度找的。</div>'
+    return f'<div class="note">{_FAILED},再按一次「送出」可以重試。</div>'
 
 
 def _offers(found) -> list[str]:
@@ -990,9 +995,10 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
         writers = [w for w in (outside.stream if outside.ready() else None, getattr(_SPACE_LLM, "pick", None)) if w]
         choice = cards.pool(found, message if more else "")
         if not writers or not choice:
-            answer = cards.nearest(found)
+            answer = cards.with_165(cards.nearest(found), question)
             state.last_answer = answer.text()
-            yield history, state, far + _picked_html(answer, picked=False) + tail, "", offers, ""
+            nothing = "" if answer.cards or answer.maybe else _NOTHING
+            yield history, state, far + nothing + _picked_html(answer, picked=False) + tail, "", offers, ""
             return
         near = "、".join(f"「{card.situation}」" for card in list(choice.values())[:3] if card.situation)
         yield history, state, far + _picked_html(cards.Answer(), f"正在比對最接近的情況:{near}…") + tail, "", offers, ""
@@ -1004,6 +1010,7 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
                     part = cards.read(text, choice, question, done=False)
                     if len(part.cards) > shown:
                         shown = len(part.cards)
+                        part = cards.with_165(part, question)
                         yield history, state, far + _picked_html(part, "還在找…") + tail, "", None, None
             except Exception as exc:    # quota, queue, GPU: what is there counts, or the nearest cards do
                 if not cards.read(text, choice, question).cards:
@@ -1015,8 +1022,10 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
             break
         picked = bool(answer.cards)
         if not picked:
-            answer = cards.nearest(found) if line else cards.Answer([], [])
-            line = line or _NOTHING
+            answer = cards.nearest(found) if line else cards.Answer()
+        answer = cards.with_165(answer, question)
+        if not answer.cards and not answer.maybe:
+            line += _NOTHING
         state.last_answer = answer.text()
         yield history, state, far + line + _picked_html(answer, picked=picked) + tail, "", None, None
     finally:

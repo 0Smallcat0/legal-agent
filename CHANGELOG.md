@@ -82,6 +82,20 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
 
 ### Fixed
 
+What an outside reviewer found on the live page (2026-12-25):
+
+- **Foreign money is never read as New Taiwan dollars.** 「US$1,500」 was computed as
+  1,500 元. The tax tab and the court-fee estimate now name the foreign amount, ask for
+  it in New Taiwan dollars and compute nothing from it (`legal_agent/currency.py`); there is
+  no exchange rate in the program. 「US$1,500(約 48,000 元)」 uses the 48,000.
+- **Without the model no card is given as the answer.** Distance finds the subject and not
+  the side: 「買票被騙」 got the fine for reselling tickets. Near cards are now offered
+  closed, by their situation; when none is near the page says so. Someone cheated
+  out of money reads 165 and the police first.
+- Three prepared answers were shown to the other side (the dog's owner, the landlord who
+  keeps the deposit, the employer); each has that question as a look-alike now.
+- The page says under the answer that about one question in six gets nothing to the point.
+
 What the first outside user found (RESULTS §15):
 
 - **Superseded law is flagged, not confirmed.** `verify` and the main answer read

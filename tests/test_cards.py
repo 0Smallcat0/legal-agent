@@ -104,3 +104,30 @@ def test_the_prompt_numbers_the_cards_and_holds_the_question(monkeypatch, shippe
 @pytest.mark.parametrize("text", ["", "選", "選1", "選1:", "問1:"])
 def test_an_unfinished_text_shows_nothing(text):
     assert cards.read(text, CHOICE, MESSAGE).cards == []
+
+
+@pytest.mark.parametrize("text", ["網路買演唱會票被騙 3000 元", "買到假的演唱會門票", "我在臉書跟人買票,匯款後被封鎖", "IG 買鞋子匯款後賣家消失",
+                                  "網友騙我投資 50 萬", "被假投資詐騙 20 萬", "我賣二手相機,買家用假匯款截圖騙我寄出"])
+def test_someone_cheated_reads_165_first(text):
+    answer = cards.with_165(cards.Answer([[A]]), text)
+    assert answer.cards[0].situation == cards.CHEATED and "165" in answer.cards[0].text and answer.cards[1] is A
+
+
+@pytest.mark.parametrize("text", ["我把演唱會門票加價賣掉會怎樣", "我騙朋友借錢沒還", "我在網路賣東西被告詐欺", "我幫朋友領錢變成車手", "我的帳戶被拿去詐騙",
+                                  "老闆騙我說試用期不用給薪水", "我網拍騙了別人錢", "收到假的發票", "房東不退押金"])
+def test_the_other_side_and_other_matters_do_not(text):
+    before = cards.Answer([[A]])
+    assert cards.with_165(before, text) is before
+
+
+def test_without_a_pick_no_card_is_the_answer():
+    """The vector of a card itself: as near as anything can be, and still only offered."""
+    from types import SimpleNamespace
+
+    d = cards.deck()
+    real = d.rows[0] / np.linalg.norm(d.rows[0])
+    p = cards.prepared_mod.prepared()
+    vec = np.linalg.lstsq(p.turn.T, real, rcond=None)[0] + p.centre
+    answer = cards.nearest(SimpleNamespace(vec=vec, far=False))
+    assert not answer.cards and answer.maybe[0] == d.cards[0] and len(answer.maybe) <= cards.NEAREST
+    assert cards.nearest(SimpleNamespace(vec=vec, far=True)).maybe == []

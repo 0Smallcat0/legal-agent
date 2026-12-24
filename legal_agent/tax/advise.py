@@ -75,6 +75,9 @@ def alone(people: list[Person], year: int) -> int:
 def advise(c: Case, question: str = "", today: dt.date | None = None) -> Advice:
     today = today or dt.date.today()
     a = Advice()
+    if c.foreign:
+        a.topics = match(question)
+        return a
     if c.blocked:
         a.headline = c.blocked
     elif (any(p.salary or p.dividends or p.interest or p.other for p in [*c.people, *c.siblings]) or _other_income(c)
@@ -284,7 +287,7 @@ def _income(c: Case, a: Advice) -> None:
                 f":{who}該繳 {n(max(0, result.tax))} 元,已經先扣 {n(c.withheld)} 元")
         add("withheld", back, f"已經先扣 {n(c.withheld)} 元,你該繳 {n(max(0, result.tax))} 元,申報可以退 {n(back)} 元。",
             f"先扣的 {n(c.withheld)} 元可以抵,還要補 {n(-back)} 元。")
-    elif c.prize:
+    elif c.prize and "foreign_prize" not in c.flags:
         a.findings.append(Finding(BY_ID["withheld"], None, "比賽獎金通常先扣了 10%。把扣繳憑單上的金額寫進來,就能算出可以退多少;參賽花的錢可以先減。"))
     if c.scholarship:
         a.notes.append(f"獎學金 {n(c.scholarship)} 元沒有算進所得:不是替給錢的單位做事換來的,依所得稅法第 4 條免稅。如果要當助教、交研究成果才能領,就要算薪資。")
