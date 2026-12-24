@@ -241,12 +241,16 @@ CHEATED = "剛剛發現被詐騙匯款出去，現在馬上要做什麼？"
 _CHEATED = re.compile(r"被騙|被\S{0,6}詐騙|受騙|遭詐|遇到詐騙|騙了?我|騙走|假的?\S{0,5}(?<!發)票")
 _ONLINE = re.compile(r"網|匯|轉帳|投資|票|點數|賣家|詐騙|蝦皮|臉書|社團|FB|IG|LINE", re.I)
 _GONE = re.compile(r"(?:匯款|匯錢|轉帳|付款|付了?錢|付了).{0,12}(?:封鎖|失聯|消失|不見|人間蒸發|已讀不回)")
-_NOT_HIS_LOSS = re.compile(r"車手|警示|提款卡|拿去|幫\S{0,6}領|被告|我(?:去|是|有)?騙|騙了?(?:人|別人|他|她|對方|朋友|客人)")
+# 「投資群組叫我入金,現在領不出來」 「我媽接到假檢察官電話匯了錢」
+_TRAP = re.compile(r"(?:投資|入金|群組|平台|平臺).{0,20}(?:領不出來|提不出來|不能出金|無法出金|不給出金|出不了金)"
+                   r"|假(?:的)?(?:檢察官|警察|檢警|客服|公務員|法官|銀行)\S{0,20}(?:匯|轉帳|錢)")
+_NOT_HIS_LOSS = re.compile(r"賣(?!場|家)\S{0,3}假(?!匯)|買家說|客人|誤認|支票|劈腿|外遇|警示|提款卡|拿去|幫\S{0,6}領|被告|我(?:去|是|有)?騙|騙了?(?:人|別人|他|她|對方|朋友|客人)")
 
 
 def cheated(text: str) -> bool:
     """Has the writer lost money to a fraud? Then the first hour counts."""
-    return bool(((_CHEATED.search(text) and _ONLINE.search(text)) or _GONE.search(text)) and not _NOT_HIS_LOSS.search(text))
+    return bool(((_CHEATED.search(text) and _ONLINE.search(text)) or _GONE.search(text) or _TRAP.search(text))
+                and not _NOT_HIS_LOSS.search(text))
 
 
 def with_165(answer: Answer, text: str) -> Answer:

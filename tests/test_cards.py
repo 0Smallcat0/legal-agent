@@ -107,14 +107,17 @@ def test_an_unfinished_text_shows_nothing(text):
 
 
 @pytest.mark.parametrize("text", ["網路買演唱會票被騙 3000 元", "買到假的演唱會門票", "我在臉書跟人買票,匯款後被封鎖", "IG 買鞋子匯款後賣家消失",
-                                  "網友騙我投資 50 萬", "被假投資詐騙 20 萬", "我賣二手相機,買家用假匯款截圖騙我寄出"])
+                                  "網友騙我投資 50 萬", "被假投資詐騙 20 萬", "我賣二手相機,買家用假匯款截圖騙我寄出",
+                                  "投資群組叫我入金,現在領不出來", "我媽接到假檢察官電話匯了錢", "我在賣場買到假票"])
 def test_someone_cheated_reads_165_first(text):
     answer = cards.with_165(cards.Answer([[A]]), text)
     assert answer.cards[0].situation == cards.CHEATED and "165" in answer.cards[0].text and answer.cards[1] is A
 
 
 @pytest.mark.parametrize("text", ["我把演唱會門票加價賣掉會怎樣", "我騙朋友借錢沒還", "我在網路賣東西被告詐欺", "我幫朋友領錢變成車手", "我的帳戶被拿去詐騙",
-                                  "老闆騙我說試用期不用給薪水", "我網拍騙了別人錢", "收到假的發票", "房東不退押金"])
+                                  "老闆騙我說試用期不用給薪水", "我網拍騙了別人錢", "收到假的發票", "房東不退押金",
+                                  "我在網路上賣假的演唱會票,會怎樣", "買家說被騙要我退錢,我在臉書賣東西", "客人付款後就失聯,貨要怎麼辦",
+                                  "我被誤認詐騙,網拍帳號被停", "朋友用假支票付我錢"])
 def test_the_other_side_and_other_matters_do_not(text):
     before = cards.Answer([[A]])
     assert cards.with_165(before, text) is before
