@@ -1,0 +1,28 @@
+name: try
+on: {push: {branches: [try-prompt]}}
+jobs:
+  x:
+    strategy: {fail-fast: false, matrix: {s: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]}}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    env: {K: "${{ secrets.LX_KEY }}", LEGAL_AGENT_EMBED: st, LEGAL_AGENT_OLLAMA_MODEL: none-such}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/cache@v4
+        id: c
+        with: {path: m.gguf, key: Qwen3.5-9B-Q4_0.gguf}
+      - run: "[ -f m.gguf ] || curl -sSL -o m.gguf https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf; ls -la m.gguf"
+      - run: |
+          curl -sSL https://github.com/ggml-org/llama.cpp/releases/download/b13722/llama-b13722-bin-ubuntu-arm64.tar.gz | tar xz
+          B=$(find . -name llama-server -type f | head -1); (LD_LIBRARY_PATH=$(dirname $B) $B -m m.gguf -c 8192 -np 1 -t 4 --port 8080 > llama.log 2>&1 &)
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8080/health && break; sleep 3; done; tail -2 llama.log
+          echo "$K" > /tmp/k; openssl enc -d -aes-256-cbc -pbkdf2 -pass file:/tmp/k -in .github/try/q.enc -out /tmp/q.json
+          python -c "import json;d=json.load(open('/tmp/q.json'));json.dump(dict(list(d.items())[${{ matrix.s }}::18]),open('/tmp/p.json','w'))"
+      - run: python .github/try/prompts_gh.py /tmp/p.json /tmp/out_p.json
+      - if: always()
+        run: for f in /tmp/out_*.json; do openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:/tmp/k -in $f -out $(basename $f).${{ matrix.s }}.enc; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "o${{ matrix.s }}", path: "*.enc", retention-days: 1}
