@@ -2,7 +2,7 @@ name: try
 on: {push: {branches: [try-right]}}
 jobs:
   x:
-    strategy: {fail-fast: false, matrix: {s: [0]}}
+    strategy: {fail-fast: false, matrix: {s: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]}}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 75
     env: {K: "${{ secrets.LX_KEY }}", LEGAL_AGENT_EMBED: st, LEGAL_AGENT_OLLAMA_MODEL: none-such}
@@ -21,7 +21,7 @@ jobs:
           pip install -q gradio==6.20.0 transformers==5.20.2 sentence-transformers==6.1.0 rank-bm25==0.2.2 jieba==0.42.1
           for i in $(seq 60); do curl -sf http://127.0.0.1:8080/health && break; sleep 3; done; tail -2 llama.log
           echo "$K" > /tmp/k; openssl enc -d -aes-256-cbc -pbkdf2 -pass file:/tmp/k -in .github/try/q.enc -out /tmp/q.json
-          python -c "import json;d=json.load(open('/tmp/q.json'));json.dump(dict(list(d.items())[${{ matrix.s }}::1]),open('/tmp/p.json','w'))"
+          python -c "import json;d=json.load(open('/tmp/q.json'));json.dump(dict(list(d.items())[${{ matrix.s }}::18]),open('/tmp/p.json','w'))"
       - run: git clone -q https://huggingface.co/spaces/NoirOAO/legal-agent-demo /tmp/old && cd /tmp/old && git checkout -q ecbf49c && cp $GITHUB_WORKSPACE/.github/try/arm_gh.py . && LEGAL_AGENT_HOME=/tmp/h_old python arm_gh.py /tmp/p.json /tmp/out_old.json 2>&1 | grep -v '^{' | tail -15
       - if: always()
         run: for f in /tmp/out_*.json; do openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:/tmp/k -in $f -out $(basename $f).${{ matrix.s }}.enc; done
