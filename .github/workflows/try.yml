@@ -1,0 +1,18 @@
+name: emb
+on: {push: {branches: [try-emb]}}
+jobs:
+  x:
+    strategy: {fail-fast: false, matrix: {s: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env: {K: "${{ secrets.LX_KEY }}", S: "${{ matrix.s }}", OF: "10"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: |
+          pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu; pip install -q transformers==5.20.2 sentence-transformers==6.1.0
+          echo "$K" > /tmp/k; openssl enc -d -aes-256-cbc -pbkdf2 -pass file:/tmp/k -in .github/try/t.enc | gunzip > /tmp/t.json
+          python .github/try/emb_gh.py; openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:/tmp/k -in /tmp/v.npz -out v$S.enc
+      - uses: actions/upload-artifact@v4
+        with: {name: "v${{ matrix.s }}", path: "v*.enc", retention-days: 1}
