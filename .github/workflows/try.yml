@@ -2,10 +2,10 @@ name: emb
 on: {push: {branches: [try-emb]}}
 jobs:
   x:
-    strategy: {fail-fast: false, matrix: {s: [0, 1]}}
+    strategy: {fail-fast: false, matrix: {s: [0, 1, 2, 3, 4, 5]}}
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env: {K: "${{ secrets.LX_KEY }}", S: "${{ matrix.s }}", OF: "2"}
+    env: {K: "${{ secrets.LX_KEY }}", S: "${{ matrix.s }}", OF: "6"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
