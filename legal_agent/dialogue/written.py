@@ -289,4 +289,4 @@ def talk(chat, chats, question: str, choice: dict[int, Card], articles: list[tup
             return
         messages += [{"role": "assistant", "content": raw},
                      {"role": "user", "content": AGAIN.format(faults="\n".join("- " + f for f in faults))}]
-        said = lead(([""] + list(chat(messages)))[-1], choice, articles, question)
+        said = lead(["", *chat(messages)][-1], choice, articles, question)
