@@ -8,8 +8,9 @@ at startup from the JSON files in `legal_agent/corpus/`. A question gets, in thi
 1. a prepared answer, when it is one of the 352 (`retrieval/prepared.py`), or
 2. the ten nearest articles with a plain sentence each (`retrieval/bank.py`): both on
    the CPU, so both are there for every visitor at any time;
-3. then a short answer written by `Qwen/Qwen3.5-9B` on ZeroGPU and streamed
-   (`dialogue/hf_llm.py`, `dialogue/quick.py`).
+3. then the situations and articles `Qwen4-35B-A3B` picks on ZeroGPU, and one sentence it
+   writes, shown only when three strict readers let it through (`dialogue/llama_space.py`,
+   `dialogue/written.py`). When llama.cpp cannot run, `Qwen/Qwen3.5-9B` picks alone (`dialogue/hf_llm.py`).
 
 The question is embedded with `BAAI/bge-m3` through sentence-transformers on CPU. Both
 models switch on by themselves: ZeroGPU sets `SPACES_ZERO_GPU`, and `config.py` reads
@@ -83,8 +84,8 @@ It differs from `main` in exactly three ways:
 The frontmatter pins the gradio the app is developed against — leaving
 `sdk_version` off lets the Hub pick a different major. `preload_from_hub`
 downloads both models at BUILD time, so startup does not spend its timeout on
-~22 GB of weights. Startup still reads the 9B weights into memory (when that fails it
-downloads `Qwen/Qwen2.5-7B-Instruct` instead and says so in the log); the embedder and
+the weights. Startup still reads the 35B's file into memory (when that fails it
+downloads `Qwen/Qwen3.5-9B` instead and says so in the log); the embedder and
 the question bank load in a thread after that, and a question is ranked by its words
 until the container log prints `question bank ready`:
 
@@ -103,7 +104,7 @@ license: mit
 short_description: Legal RAG with a citation verifier graded on 22 error kinds
 startup_duration_timeout: 1h
 preload_from_hub:
-  - Qwen/Qwen3.5-9B
+  - unsloth/Qwen4-35B-A3B-GGUF UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf,UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
   - BAAI/bge-m3
 ---
 ```

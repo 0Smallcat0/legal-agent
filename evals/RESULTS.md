@@ -1928,6 +1928,56 @@ to see whether it fits. That is why the situation stands in bold above every ans
 stricter than those of §16 (29 of 50 against 6 of 20 for the same old page), so only the two rows
 here can be compared. The cards were written and read by a language model, not by a lawyer.
 
+## §18 — one written sentence, and three readers who may refuse it (2026-12-28)
+
+In §17 one question in six got no answer to what was asked, because nobody had written a situation
+for it. Two things were tried on the same 146 questions, which are used up by now (so this part is tuning, not a test).
+
+**More situations.** About 5,100 further questions people really asked were collected; for those the page could not
+answer, 1,228 situations were written and read a second time against the statutes. They
+are in the page now, but came near only 5 of the 24 questions that had failed: nearly every such question is a case of its own.
+
+**A stronger model that writes.** `Qwen4-35B-A3B` (4-bit) gets the same situations and the text of the 16 nearest
+articles, picks from both, and writes. Answers in random order, judged blind by Codex with the rules of §17; it is
+stricter than the judges there, so compare only within a table:
+
+| 146 used questions | something the wrong way round | wrong article content | says nothing about the question | easy to find one's own answer, 0-2 | clear, right way round and without a fault |
+|---|---|---|---|---|---|
+| page of §17 | 10 | 7 | 5 | 1.12 | 29 |
+| the 35B only picks | 3 | 4 | 8 | 1.23 | 38 |
+| it writes one sentence on top, having checked itself | 27 | 6 | 3 | 1.84 | 99 |
+| the sentence stands only when three strict readers are sure enough | 6 | 5 | 7 | 1.49 | 68 |
+
+Three written sentences (with a 2-bit file of the same model) held something the wrong way round in 47 of 146, against 9 of the page of §17 in the same judging.
+A model that checks its own sentence in the same conversation finds little: sentences it called right were as often
+wrong as the others. Readers in a fresh context, who see the full article, are asked for the worst fault and say how
+sure they are, bring the faulty share of the sentences shown from 31 of 142 down to 6 of 53. The level, a mean of 75, was set on
+these questions.
+
+**Then once on unseen questions.** 130 questions from public boards, collected before and opened by nobody; one got a
+prepared answer on both pages, 129 were judged like above. The page of §17 as it was live, against the new page, frozen.
+Written down before: it goes live only if it is clear and right more often and in none of the three faults worse. The
+score is the 78 questions whose reference answer is certain; the other 51 are beside it.
+
+| 78 unseen questions (and the other 51) | something the wrong way round | wrong article content | says nothing about the question | easy to find one's own answer, 0-2 | clear, right way round and without a fault |
+|---|---|---|---|---|---|
+| page of §17 | 12 (4) | 9 (0) | 6 (3) | 1.10 (1.06) | 14 (10) |
+| the 35B only picks | 12 (3) | 2 (0) | 6 (1) | 1.23 (1.45) | 23 (15) |
+| **page now**: one sentence when three readers let it through | **12** (4) | **2** (0) | **4** (1) | **1.46** (1.53) | **36** (19) |
+| the same, and a refused sentence rewritten once and read again | 13 (5) | 2 (1) | 4 (1) | 1.50 (1.63) | 38 (23) |
+
+Clear and without a fault: 24 questions only on the new page, 2 only on the old one (sign test, p < 0.0001). Wrong
+article content: 0 only new, 7 only old (p = 0.016). Wrong way round: 2 and 2.
+
+The rewrite was part of the frozen page. It missed the bar by one question, so it was taken out. Both versions were counted by a rule
+written before the test, but which of them goes live was decided with the result known. Five situations the judges
+found wrong on the used questions were corrected after the test.
+
+What it does not solve: about one answer in six or seven (12 of 78; 95 % interval 9 to 25 %) still holds something the wrong way round or
+states as settled what depends on a fact the person did not tell, as many as before. §17 says 1 of 146 for the same old page: those
+were other questions and milder judges; the 12 here is the number to go by. References and
+judgments come from language models, not from a lawyer.
+
 ## More
 
 [`HISTORY.md`](HISTORY.md) — how each number was arrived at: the three defect
