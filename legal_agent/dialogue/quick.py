@@ -62,6 +62,13 @@ def search(question: str, conn, k: int = ARTICLES, vec: np.ndarray | None = None
     return Found(question, vec, [h for h, _ in opened], [s for _, s in opened], similarity, matches)
 
 
+def with_text(question: str, vec: np.ndarray | None, conn, k: int) -> list[tuple[str, str, str]]:
+    """The k nearest articles as (law, number, text), for a model that reads the law itself."""
+    hits, _ = bank_mod.bank().search(question, k + 5, vec)
+    opened = [(hit, open_article(hit.law, hit.article, conn)) for hit in hits]
+    return [(hit.law, hit.article, statute.content) for hit, statute in opened if statute is not None][:k]
+
+
 def without(found: Found, item_id: str | None) -> Found:
     """The same search with one prepared question ruled out by the visitor, and
     none shown straight away: he said the match was wrong."""
