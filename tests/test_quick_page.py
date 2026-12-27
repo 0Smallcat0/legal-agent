@@ -289,49 +289,59 @@ def test_the_limit_stands_under_the_answer(monkeypatch):
 
 # ── the model that may write (dialogue/written.py) ──
 WROTE = ("他是:房客,對方是房東\n他最想知道:我可以拿回押金嗎\n卡片:[1][2]\n條文:[R1][民法第432條]\n"
-         "短答:正常使用的髒舊不能扣,押金要還你。你可以要他賠 77 萬元。要看牆是不是你弄壞的:如果是,就要賠修理費。\n")
+         "直接回答:草稿說可以全部拿回。\n")
+CHECKED = "檢查:1對 2錯 3對 4對\n定稿:要看牆是不是你弄壞的:如果只是正常使用變舊,押金要還你。你可以要他賠 77 萬元。\n"
 
 
 class Author:
     def __init__(self, *pieces, fail: Exception | None = None):
         self.pieces, self.fail, self.prompts = pieces, fail, []
 
-    def answer(self, prompt):
-        self.prompts.append(prompt)
+    def answer(self, prompt, check):
+        self.prompts.append((prompt, check))
         yield from self.pieces
         if self.fail:
             raise self.fail
 
 
-def test_a_written_answer_stands_on_top_without_a_figure_from_nowhere(monkeypatch):
+def test_only_the_checked_sentence_stands_on_top_without_a_figure_from_nowhere(monkeypatch):
     shown_first(monkeypatch, WALL, KEEP)
-    author = Author(WROTE[:60], WROTE[:-20], WROTE)
+    author = Author(WROTE[:60], WROTE, WROTE + CHECKED[:-20], WROTE + CHECKED)
     monkeypatch.setattr(app, "_SPACE_LLM", author)
     pages, last = drive(QUESTION)
     page = last[2]
-    assert "押金要還你" in page and "77 萬" not in page and "要賠修理費" in page
+    assert "押金要還你" in page and "77 萬" not in page and app._WRITTEN_NOTE in page
     assert page.index("押金要還你") < page.index(WALL.text) < page.index("最相關的 10 條法律")
-    assert "民法第432條" in page and "拍下牆壁" in page and QUESTION in author.prompts[0]
-    assert any("還在寫" in p for p in pages if isinstance(p, str)) and "還在寫" not in page
+    assert "民法第432條" in page and "拍下牆壁" in page and QUESTION in author.prompts[0][0]
+    pages = [p for p in pages if isinstance(p, str)]
+    assert any("寫完會先核對" in p and WALL.text in p for p in pages) and "寫完會先核對" not in page
+    assert not any("草稿" in p for p in pages)
     assert "押金要還你" in last[1].last_answer
 
 
-def test_a_used_up_quota_offers_what_is_near_and_what_was_written_counts(monkeypatch):
+def test_without_the_check_only_what_was_picked_is_shown(monkeypatch):
+    shown_first(monkeypatch, WALL, KEEP)
+    for author in (Author(WROTE, fail=RuntimeError("aborted")), Author(WROTE + "檢查:1錯 2對 3錯 4對\n定稿:無\n"),
+                   Author(WROTE + CHECKED[:30])):
+        monkeypatch.setattr(app, "_SPACE_LLM", author)
+        _, last = drive(QUESTION)
+        assert WALL.text in last[2] and "民法第432條" in last[2] and app._PICKED_NOTE in last[2]
+        assert "草稿" not in last[2] and app._FAILED not in last[2]
+
+
+def test_a_used_up_quota_leaves_the_near_ones_and_the_articles(monkeypatch):
     monkeypatch.setattr(app, "_SPACE_LLM", Author(fail=RuntimeError("You have exceeded your GPU quota")))
     _, last = drive(QUESTION)
     assert "Hugging Face" in last[2] and "最相關的 10 條法律" in last[2] and app._WRITTEN_NOTE not in last[2]
-    monkeypatch.setattr(app, "_SPACE_LLM", Author(WROTE, fail=RuntimeError("aborted")))
-    _, last = drive(QUESTION)
-    assert "押金要還你" in last[2] and app._FAILED not in last[2]
 
 
 def test_an_unsure_model_leaves_no_answer(monkeypatch):
-    monkeypatch.setattr(app, "_SPACE_LLM", Author("他是:房客\n卡片:無\n條文:無\n短答:無\n"))
+    monkeypatch.setattr(app, "_SPACE_LLM", Author("他是:房客\n卡片:無\n條文:無\n直接回答:無\n檢查:1對\n定稿:無\n"))
     _, last = drive(QUESTION)
     assert app._NOTHING in last[2] and app._WRITTEN_NOTE not in last[2]
 
 
 def test_who_was_cheated_reads_165_above_the_written_answer(monkeypatch):
-    monkeypatch.setattr(app, "_SPACE_LLM", Author("卡片:無\n條文:無\n短答:可以要他還錢。\n"))
+    monkeypatch.setattr(app, "_SPACE_LLM", Author("卡片:無\n條文:無\n直接回答:可以要他還錢。\n檢查:1對\n定稿:可以要他還錢。\n"))
     _, last = drive("我被網路賣家騙了,匯款之後他就封鎖我,錢拿得回來嗎?")
     assert last[2].index("165") < last[2].index("可以要他還錢")

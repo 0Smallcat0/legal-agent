@@ -3,9 +3,11 @@
 The 9B could only be trusted to pick (dialogue/cards.py), and one question in six
 got no answer because no prewritten card covers it. The 35B gets the same cards and
 the full text of the nearest articles, settles who he is and what he wants to know,
-picks cards and the deciding article, and writes three sentences at most. What the
-code adds: a sentence with a figure that stands neither in the material nor in his
-question is left out, and the articles are shown with their checked plain sentence.
+picks cards and the deciding article, and writes one sentence that answers him. A
+second turn has to let that sentence stand, or it is not shown. Everything else he
+reads (deadlines, sums, exceptions, steps) is the checked text of what was picked:
+of 146 answers with three written sentences 47 held a legal mistake, most of them in
+the second or third (evals/RESULTS.md §18).
 
 No HTML and no GPU here: app.py renders `Written`, dialogue/llama_space.py runs the model.
 """
@@ -20,19 +22,18 @@ from legal_agent.retrieval import bank as bank_mod
 ARTICLES = 16           # with their text, in the prompt
 TEXT = 360              # characters of each
 _BLANK = re.compile(r"\s+")
-LONGEST = 260           # an answer that runs on is cut at a sentence
+LONGEST = 160           # one that runs on is cut at a sentence
 
 PROMPT = """你替沒有法律背景的臺灣人找答案。下面有兩種材料：核對過的「卡片」（情況 → 答案）和「條文」，最後是他的問題。先想清楚他是誰、對方是誰、他真正想知道什麼，再照最後的格式寫。想的時候簡短：認出決定結果的那一條、確認方向沒有弄反，就動筆，不要反覆改稿。
 
 規矩：
 - 選卡片先看「情況」：身分、東西、發生的事和他的一樣，或只差不影響答案的細節，才選。用詞像但其實是別種情況、別種身分或角色相反的，不選。
 - 選條文要選講到他那種情況的條件、期限、例外、金額或該由誰做的那一條，不選只講大原則的。清單裡沒有、但你確定是決定這件事的現行臺灣法條，就寫全名，例如 [民法第184條]。
-- 短答在 110 字以內、最多三句。第一句直接回答他最想知道的事，後面寫關鍵的條件、期限或例外；他還問了第二件事，也用一句答。
-- 短答的每一句都要是選出的條文或卡片寫的，不加它們沒有的期限、金額、機關或結論；只憑你自己點名的法條時，只寫你確定的那一點。
-- 動筆前對一次方向：誰有權利、誰有義務、這個結果對他是有利還是不利、算錢時是加還是減，都不要弄反。他沒付錢拿到的東西不是買的；別人對他做的事不是他對別人做的事。
-- 結果要看他沒說的事實時，寫「要看……：如果……就……」，不替他下定論。
-- 清單裡沒看到，不等於法律沒有規定。某一點查不到，就不提那一點；只有本來就由雙方自己約定的事，才說「法律沒有強制，看你們怎麼約」。
-- 不寫條號，用一般人的話，用臺灣的正體字。
+- 你只寫一句「直接回答」，60 字以內：他最想知道的事，可以還是不可以、要還是不要、歸誰、怎麼算。法律的細節不用你寫，選出的條文和卡片會整段放在你這句下面。
+- 直接回答要從選出的條文或卡片推得出來。條文有例外、而他的情況可能就是那個例外時，用「原則上」。答案要看他沒說的事實時，寫「要看……：如果……，就……；如果不是，就……」，兩邊都交代，不替他下定論。他說過的事不要當成沒說。
+- 動筆前對一次方向：誰有權利、誰要負擔、這個結果對他是有利還是不利、算錢時是加還是減。他沒付錢拿到的東西不是買的；別人對他做的事不是他對別人做的事；「自己有過失就少拿」講的是受害、要錢的那一方。
+- 直接回答裡不寫期限、金額、條號和手續，也不說「法律沒有規定」：清單裡沒看到，不等於法律沒有規定。
+- 用一般人的話，用臺灣的正體字。
 
 ===== 卡片 =====
 {cards}
@@ -48,7 +49,18 @@ PROMPT = """你替沒有法律背景的臺灣人找答案。下面有兩種材�
 他最想知道：一個短句，用「我」
 卡片：看完就等於回答了他問的事的卡片編號，最多 3 個，最直接的放第一個，例如 [12][4]；沒有就寫 無
 條文：決定他這件事的條文編號 1 或 2 個，例如 [R7][R2]；都沒有就寫 無
-短答：直接寫答案；真的不確定就寫 無
+直接回答：一句話；材料不夠、推不出來就寫 無
+"""
+
+# The second turn. What it does not let stand is not shown.
+CHECK = """現在換你當審稿的人，只檢查你剛寫的「直接回答」。用選出的條文原文逐項對，每項寫「對」或「錯」：
+1 方向：誰有權利、誰要負擔、對他有利還是不利，沒有弄反。
+2 事實：沒有把他沒說的事當成已經知道，也沒有漏掉會改變答案的條件。
+3 依據：這句話從選出的條文或卡片推得出來，沒有套到別種情況、別種身分。
+4 切題：回答的就是他最想知道的事。
+有一項錯，就重寫這一句（60 字以內，不寫期限、金額、條號）；重寫也沒把握就寫 無。四項都對就照抄。照這個格式寫兩行，不要寫別的：
+檢查：1對 2對 3對 4對
+定稿：
 """
 
 
@@ -151,7 +163,7 @@ def _held(text: str, known: set[float]) -> str:
     return out.strip()
 
 
-_NAMES = ("他是", "他最想知道", "卡片", "條文", "短答")
+_NAMES = ("他是", "他最想知道", "卡片", "條文", "直接回答", "檢查", "定稿")
 _FIELD = re.compile(r"^\W*(" + "|".join(_NAMES) + r")\W*[:：]", re.M)
 _NAMED = re.compile(r"([\u4e00-\u9fff]{2,30}?)\s*(第\s*\d+(?:-\d+)?\s*條(?:之\s*\d+)?)")
 
@@ -184,7 +196,7 @@ def read(text: str, choice: dict[int, Card], articles: list[tuple[str, str, str]
             card = choice.get(int(number))
             if card and card.situation and card not in out.cards and len(out.cards) < EACH:
                 out.cards.append(card)
-    if "短答" in got or done:
+    if "直接回答" in got or done:
         for ref in re.findall(r"\[([^\[\]]+)\]", got.get("條文", "")):
             place = re.fullmatch(r"R(\d+)", ref.strip())
             name = None
@@ -195,16 +207,8 @@ def read(text: str, choice: dict[int, Card], articles: list[tuple[str, str, str]
                 name = _article(ref)
             if name and name not in out.articles and len(out.articles) < 2:
                 out.articles.append(name)
-        answer = re.sub(r"\s+", " ", got.get("短答", "")).strip()
-        answer = re.sub(r"^（[^（）]*三句[^（）]*(?:（[^（）]*）[^（）]*)*）\s*", "", answer)
-        if answer.startswith("（") and answer.endswith("）"):
-            answer = answer[1:-1]
-        if not done:            # the last sentence may still grow
-            answer = "".join(re.findall(r"[^。！？!?]+[。！？!?]", answer))
-        elif answer and answer[-1] not in "。！？!?）)」":       # cut off by the clock
-            whole = "".join(re.findall(r"[^。！？!?]+[。！？!?]", answer))
-            answer = whole or answer
-        if not re.match(r"無\W*$|無法", answer):
-            cards, rules = material(choice, articles)
-            out.text = _held(answer, figures(cards + "\n" + rules + "\n" + question))
+    answer = _BLANK.sub(" ", got.get("定稿", "")).strip(" （）()")
+    if done and answer and not re.match(r"無(?:\W|$)", answer) and answer[-1] in "。！？!?":     # else cut off by the clock
+        cards, rules = material(choice, articles)
+        out.text = _held(answer, figures(cards + "\n" + rules + "\n" + question))
     return out

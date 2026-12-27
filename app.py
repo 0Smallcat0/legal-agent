@@ -915,23 +915,23 @@ def _written_html(answer, first=None, status: str = "") -> str:
 
     out = _card("先做這件事", shown(first), "primary") if first else ""
     waiting = f'<div class="loading"><span class="spin"></span>{escape(status)}</div>' if status else ""
-    if answer.text or (status and not answer.cards):
-        basis = "".join(f'<div class="law"><span class="ref">{escape(law + no)}</span><div>{escape(written.sentence(law, no))}</div></div>'
-                        for law, no in answer.articles)
-        out += _card("你的情況", (f'<div class="b">{escape(answer.text)}</div>' if answer.text else "")
-                     + (f'<div class="why-ref">依據</div>{basis}' if basis and answer.text else "") + waiting
-                     + ("" if status else f'<div class="why-ref">{_WRITTEN_NOTE}</div>'), "primary")
+    basis = "".join(f'<div class="law"><span class="ref">{escape(law + no)}</span><div>{escape(written.sentence(law, no))}</div></div>'
+                    for law, no in answer.articles)
+    said = f'<div class="b"><b>{escape(answer.text)}</b></div>' if answer.text else ""
+    if said or basis or waiting:
+        out += _card("你的情況" if said else "決定這件事的規定", said + basis + waiting
+                     + (f'<div class="why-ref">{_WRITTEN_NOTE if said else _PICKED_NOTE}</div>' if not status else ""), "primary")
     if answer.cards:
-        out += _card("情況和你相近的說明", "".join(shown(c) for c in answer.cards) + ("" if answer.text else waiting)
-                     + '<div class="why-ref">這幾段是事先寫好、拿官方條文核對過的。粗體字寫的情況和你不一樣時,答案就可能不同。</div>',
-                     "" if answer.text else "primary")
+        out += _card("情況和你相近的說明", "".join(shown(c) for c in answer.cards)
+                     + '<div class="why-ref">粗體字寫的情況和你不一樣時,答案就可能不同。</div>')
     steps = list(dict.fromkeys([*(first.steps[:2] if first else ()), *answer.steps]))[:4]
     if steps and not status:
         out += _card("現在怎麼做", "<ol>" + "".join(f"<li>{escape(x)}</li>" for x in steps) + "</ol>")
     return out
 
 
-_WRITTEN_NOTE = "上面這段由 AI 看著條文原文寫成,可能有錯;「依據」和下面的說明是事先核對過的。@@NUMBERS@@"
+_PICKED_NOTE = "AI 只負責挑出和你有關的條文和情況;每一段文字都是事先寫好、拿官方條文核對過的。"
+_WRITTEN_NOTE = "粗體那一句是 AI 看著條文寫的,可能有錯;其他文字都是事先寫好、拿官方條文核對過的。@@NUMBERS@@"
 _NOTHING = ('<div class="note">沒有找到直接講你這種情況的說明,所以不替你下結論。下面是最接近的法律;'
             '把發生了什麼事、你想要什麼多寫一兩句,會找得比較準。</div>')
 _FAILED = "AI 這次沒有挑出來"
@@ -1070,16 +1070,16 @@ def _written_steps(question, found, choice, history, state, far, tail, conn):
     articles = quick.with_text(question, found.vec, conn, written.ARTICLES)
     answer, text, shown, line = written.Written(), "", None, ""
     try:
-        for text in _SPACE_LLM.answer(written.prompt(question, choice, articles)):
+        for text in _SPACE_LLM.answer(written.prompt(question, choice, articles), written.CHECK):
             part = written.read(text, choice, articles, question, done=False)
-            if (part.text, len(part.cards)) != shown and (part.text or part.cards):
-                shown = (part.text, len(part.cards))
-                yield history, state, far + _written_html(part, first, "還在寫…") + tail, "", None, None
+            if (len(part.articles), len(part.cards)) != shown and (part.articles or part.cards):
+                shown = (len(part.articles), len(part.cards))
+                yield history, state, far + _written_html(part, first, "正在寫一句直接的回答,寫完會先核對…") + tail, "", None, None
     except Exception as exc:    # quota, queue, GPU: what is there counts, or the nearest cards do
-        if not written.read(text, choice, articles, question).text:
+        if not written.read(text, choice, articles, question).cards:
             line = _no_gpu_line(exc)
     answer = written.read(text, choice, articles, question)
-    if answer.text or answer.cards:
+    if answer.text or answer.cards or answer.articles:
         state.last_answer = answer.plain()
         page = _written_html(answer, first)
     else:

@@ -97,9 +97,9 @@ def _port(deadline: float) -> int:
     raise TimeoutError("llama-server was not up in time")
 
 
-def _lines(port: int, prompt: str, deadline: float) -> Iterator[tuple[str, str]]:
+def _lines(port: int, messages: list[dict], deadline: float) -> Iterator[tuple[str, str]]:
     """(thinking, answer) so far."""
-    body = {"messages": [{"role": "user", "content": prompt}], "stream": True, "max_tokens": MAX_TOKENS,
+    body = {"messages": messages, "stream": True, "max_tokens": MAX_TOKENS,
             "temperature": .6, "top_p": .95, "top_k": 20, "chat_template_kwargs": {"reasoning_effort": "low"}}
     request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
@@ -116,19 +116,24 @@ def _lines(port: int, prompt: str, deadline: float) -> Iterator[tuple[str, str]]
                 return
 
 
-def _stream(prompt: str) -> Iterator[str]:
+def _stream(prompt: str, check: str) -> Iterator[str]:
+    """The text of both turns so far, the second below the first."""
     start = time.monotonic()
-    thought = text = ""
-    shown = 0.0
     port = _port(start + STOP_AFTER)
-    up = time.monotonic() - start
-    for thought, text in _lines(port, prompt, start + STOP_AFTER):  # noqa: B007 - both are reported below
-        if text and time.monotonic() - shown > .2:
-            shown = time.monotonic()
-            yield text
-    print(f"qwen4: up {up:.1f}s, whole {time.monotonic() - start:.1f}s, thought {len(thought)}, wrote {len(text)} characters",
-          flush=True)
-    yield text
+    log = [f"up {time.monotonic() - start:.1f}s"]
+    messages, before, shown = [{"role": "user", "content": prompt}], "", 0.0
+    for turn in (check, None):
+        thought = text = ""
+        for thought, text in _lines(port, messages, start + STOP_AFTER):  # noqa: B007 - both are used below
+            if text and time.monotonic() - shown > .2:
+                shown = time.monotonic()
+                yield before + text
+        before += text + "\n"
+        log.append(f"{time.monotonic() - start:.1f}s, thought {len(thought)}, wrote {len(text)} characters")
+        if turn:
+            messages += [{"role": "assistant", "content": text}, {"role": "user", "content": turn}]
+    print("qwen4: " + "; ".join(log), flush=True)
+    yield before
 
 
 if spaces is not None:
@@ -142,5 +147,5 @@ class Model:
         prepare()
 
     @staticmethod
-    def answer(prompt: str) -> Iterator[str]:
-        return _stream(prompt)
+    def answer(prompt: str, check: str) -> Iterator[str]:
+        return _stream(prompt, check)
