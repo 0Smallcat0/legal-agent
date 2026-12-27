@@ -22,7 +22,10 @@ import tarfile
 import time
 import urllib.request
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from legal_agent.dialogue import written
 
 try:            # must be imported before torch on a ZeroGPU host
     import spaces
@@ -33,13 +36,13 @@ BUILD = "b13723"
 REPO = "unsloth/Qwen4-35B-A3B-GGUF"
 FILES = tuple(f"UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-0000{i}-of-00002.gguf" for i in (1, 2))
 MODEL_ID = "Qwen4-35B-A3B (Q4_K_XL)"
-# ZeroGPU admits a call against 1.5 times this: 30 s, so four a day without an
-# account. A cold start and an answer of average length together take 12 s.
-GPU_SECONDS = 20
+# ZeroGPU admits a call against 1.5 times this, 45 s, so three a day without an
+# account; only the seconds used are charged.
+GPU_SECONDS = 30
 STOP_AFTER = GPU_SECONDS - 1.5      # what is written by then counts
-MAX_TOKENS = 1500                   # thinking and answer together
+MAX_TOKENS = 1500                   # thinking and answer together, of one turn
 THINK_TOKENS = 1000                 # then it has to answer
-THINK_END = "\n\nEnough. Now the five lines."
+THINK_END = "\n\nEnough. Now the lines asked for."
 
 _paths: dict[str, str] = {}
 _server: list = [None, 0]           # process, port; one pair per ZeroGPU worker
@@ -80,8 +83,8 @@ def _port(deadline: float) -> int:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     process = subprocess.Popen(
-        [_paths["program"], "-m", _paths["model"], "--host", "127.0.0.1", "--port", str(port), "-ngl", "all", "-c", "16384",
-         "-np", "1", "-t", "8", "--jinja", "--no-warmup", "--no-webui", "--reasoning-budget", str(THINK_TOKENS),
+        [_paths["program"], "-m", _paths["model"], "--host", "127.0.0.1", "--port", str(port), "-ngl", "all", "-c", "24576",
+         "-np", str(written.READERS), "--kv-unified", "-t", "8", "--jinja", "--no-warmup", "--no-webui", "--reasoning-budget", str(THINK_TOKENS),
          "--reasoning-budget-message", THINK_END],
         env={**os.environ, "LD_LIBRARY_PATH": _paths["libraries"]}, preexec_fn=_die_with_parent,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -116,24 +119,29 @@ def _lines(port: int, messages: list[dict], deadline: float) -> Iterator[tuple[s
                 return
 
 
-def _stream(prompt: str, check: str) -> Iterator[str]:
-    """The text of both turns so far, the second below the first."""
+def _stream(question: str, choice: dict, articles: list) -> Iterator[tuple[str, str]]:
+    """See `written.talk`: the first turn so far, and the sentence that may be shown."""
     start = time.monotonic()
     port = _port(start + STOP_AFTER)
     log = [f"up {time.monotonic() - start:.1f}s"]
-    messages, before, shown = [{"role": "user", "content": prompt}], "", 0.0
-    for turn in (check, None):
+
+    def chat(messages: list[dict]) -> Iterator[str]:
         thought = text = ""
+        shown = 0.0
         for thought, text in _lines(port, messages, start + STOP_AFTER):  # noqa: B007 - both are used below
             if text and time.monotonic() - shown > .2:
                 shown = time.monotonic()
-                yield before + text
-        before += text + "\n"
+                yield text
         log.append(f"{time.monotonic() - start:.1f}s, thought {len(thought)}, wrote {len(text)} characters")
-        if turn:
-            messages += [{"role": "assistant", "content": text}, {"role": "user", "content": turn}]
+        yield text
+
+    def chats(many: list[list[dict]]) -> list[str]:
+        with ThreadPoolExecutor(len(many)) as pool:
+            return list(pool.map(lambda messages: list(chat(messages))[-1], many))
+
+    yield from written.talk(chat, chats, question, choice, articles,
+                            lambda: start + STOP_AFTER - time.monotonic())
     print("qwen4: " + "; ".join(log), flush=True)
-    yield before
 
 
 if spaces is not None:
@@ -147,5 +155,5 @@ class Model:
         prepare()
 
     @staticmethod
-    def answer(prompt: str, check: str) -> Iterator[str]:
-        return _stream(prompt, check)
+    def answer(question: str, choice: dict, articles: list) -> Iterator[tuple[str, str]]:
+        return _stream(question, choice, articles)

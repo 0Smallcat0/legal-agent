@@ -1068,17 +1068,18 @@ def _written_steps(question, found, choice, history, state, far, tail, conn):
     first = cards.with_165(cards.Answer(), question).cards
     first = first[0] if first else None
     articles = quick.with_text(question, found.vec, conn, written.ARTICLES)
-    answer, text, shown, line = written.Written(), "", None, ""
+    text, said, shown, line = "", "", None, ""
     try:
-        for text in _SPACE_LLM.answer(written.prompt(question, choice, articles), written.CHECK):
-            part = written.read(text, choice, articles, question, done=False)
+        for text, said in _SPACE_LLM.answer(question, choice, articles):  # noqa: B007 - used below
+            part = written.read(text, choice, articles, done=False)
             if (len(part.articles), len(part.cards)) != shown and (part.articles or part.cards):
                 shown = (len(part.articles), len(part.cards))
-                yield history, state, far + _written_html(part, first, "正在寫一句直接的回答,寫完會先核對…") + tail, "", None, None
+                yield history, state, far + _written_html(part, first, "正在寫一句直接的回答,核對過才會放上來…") + tail, "", None, None
     except Exception as exc:    # quota, queue, GPU: what is there counts, or the nearest cards do
-        if not written.read(text, choice, articles, question).cards:
+        if not written.read(text, choice, articles).cards:
             line = _no_gpu_line(exc)
-    answer = written.read(text, choice, articles, question)
+    answer = written.read(text, choice, articles)
+    answer.text = said
     if answer.text or answer.cards or answer.articles:
         state.last_answer = answer.plain()
         page = _written_html(answer, first)

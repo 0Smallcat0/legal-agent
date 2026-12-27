@@ -3,26 +3,31 @@
 The 9B could only be trusted to pick (dialogue/cards.py), and one question in six
 got no answer because no prewritten card covers it. The 35B gets the same cards and
 the full text of the nearest articles, settles who he is and what he wants to know,
-picks cards and the deciding article, and writes one sentence that answers him. A
-second turn has to let that sentence stand, or it is not shown. Everything else he
-reads (deadlines, sums, exceptions, steps) is the checked text of what was picked:
-of 146 answers with three written sentences 47 held a legal mistake, most of them in
-the second or third (evals/RESULTS.md §18).
+picks cards and the deciding article, and writes one sentence that answers him. Three
+strict readers, each in a fresh context with the full articles, look for a fault in it;
+unless they are sure enough it is rewritten once with what they found, read again, and
+otherwise not shown. Everything else he reads (deadlines, sums, exceptions, steps) is
+the checked text of what was picked: of 146 answers with three written sentences 47
+held a legal mistake, and one sentence nobody read still 27 (evals/RESULTS.md §18).
 
 No HTML and no GPU here: app.py renders `Written`, dialogue/llama_space.py runs the model.
 """
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from legal_agent.dialogue.cards import EACH, Card
+from legal_agent.dialogue.plain_answer import in_taiwan_script
 from legal_agent.retrieval import bank as bank_mod
 
 ARTICLES = 16           # with their text, in the prompt
 TEXT = 360              # characters of each
 _BLANK = re.compile(r"\s+")
 LONGEST = 160           # one that runs on is cut at a sentence
+SECONDS_READING = 7     # what three readers take at once, and a rewrite with three more
+SECONDS_AGAIN = 13
 
 PROMPT = """你替沒有法律背景的臺灣人找答案。下面有兩種材料：核對過的「卡片」（情況 → 答案）和「條文」，最後是他的問題。先想清楚他是誰、對方是誰、他真正想知道什麼，再照最後的格式寫。想的時候簡短：認出決定結果的那一條、確認方向沒有弄反，就動筆，不要反覆改稿。
 
@@ -52,15 +57,40 @@ PROMPT = """你替沒有法律背景的臺灣人找答案。下面有兩種材�
 直接回答：一句話；材料不夠、推不出來就寫 無
 """
 
-# The second turn. What it does not let stand is not shown.
-CHECK = """現在換你當審稿的人，只檢查你剛寫的「直接回答」。用選出的條文原文逐項對，每項寫「對」或「錯」：
-1 方向：誰有權利、誰要負擔、對他有利還是不利，沒有弄反。
-2 事實：沒有把他沒說的事當成已經知道，也沒有漏掉會改變答案的條件。
-3 依據：這句話從選出的條文或卡片推得出來，沒有套到別種情況、別種身分。
-4 切題：回答的就是他最想知道的事。
-有一項錯，就重寫這一句（60 字以內，不寫期限、金額、條號）；重寫也沒把握就寫 無。四項都對就照抄。照這個格式寫兩行，不要寫別的：
-檢查：1對 2對 3對 4對
-定稿：
+READER = """你是替民眾審稿的臺灣律師。網站想把下面這「一句話」放在最上面回答一個沒有法律背景的人。放錯了，他會照著做而吃虧；不放沒有關係，下面還有核對過的條文可以看。所以只有挑不出毛病才放。
+
+===== 他的問題 =====
+{question}
+
+===== 要審的一句話 =====
+{said}
+
+===== 這句話根據的條文（全文）和說明 =====
+{basis}
+
+===== 相近的其他條文 =====
+{near}
+
+===== 怎麼審 =====
+一項一項找毛病。條文之外你確定知道的現行臺灣法律也要用上。
+1 他沒說的事：這句話下定論的地方，是不是其實要看他沒講的事（契約成立了沒、是買還是送、是不是勞工、有沒有故意、對方有沒有過失、東西是誰的）？
+2 對象和方向：誰能要求誰、誰要負擔，有沒有放錯人？「自己有過失就少拿」只適用受害、要錢的人。
+3 要件和例外：條文的但書、例外、期限起算、人數或比例，有沒有因為漏掉而讓結論變成錯的？
+4 說得太滿：「一定」「只有」「不用」「都」這類的話，條文真的這樣說嗎？
+5 換了制度：有沒有把另一種假、另一種契約、另一種程序的規定拿來用？
+6 切題：回答的是他問的事嗎？
+想的時候簡短，抓最可能錯的那一點查清楚。最後只寫三行：
+毛病：最嚴重的一點，一個短句；沒有就寫 無
+判定：放 或 不放
+把握：0 到 100，這句話完全正確、他照著做不會吃虧的可能性
+"""
+READERS = 3
+SURE = 75               # mean of what the readers say; set on the 146 questions of evals/RESULTS.md §18
+
+AGAIN = """審稿的律師說你的「直接回答」還不能放：
+{faults}
+照這些意見再想一次，他們說得對的就改，重寫「直接回答」。要靠他沒說的事才能確定的，寫「要看……：如果……，就……；如果不是，就……」。60 字以內，不寫期限、金額、條號，還是要回答他最想知道的事。真的沒把握就寫 無。只寫一行：
+直接回答：
 """
 
 
@@ -163,7 +193,7 @@ def _held(text: str, known: set[float]) -> str:
     return out.strip()
 
 
-_NAMES = ("他是", "他最想知道", "卡片", "條文", "直接回答", "檢查", "定稿")
+_NAMES = ("他是", "他最想知道", "卡片", "條文", "直接回答")
 _FIELD = re.compile(r"^\W*(" + "|".join(_NAMES) + r")\W*[:：]", re.M)
 _NAMED = re.compile(r"([\u4e00-\u9fff]{2,30}?)\s*(第\s*\d+(?:-\d+)?\s*條(?:之\s*\d+)?)")
 
@@ -188,8 +218,8 @@ def _article(name: str) -> tuple[str, str] | None:
     return (law, no) if (law, no) in _places() else None
 
 
-def read(text: str, choice: dict[int, Card], articles: list[tuple[str, str, str]], question: str,
-         done: bool = True) -> Written:
+def read(text: str, choice: dict[int, Card], articles: list[tuple[str, str, str]], done: bool = True) -> Written:
+    """The cards and articles a first turn picked. `Written.text` is for the sentence `talk` lets through."""
     got, out = fields(text), Written()
     if "條文" in got:            # the line before it is complete
         for number in re.findall(r"\[(\d+)\]", got.get("卡片", "")):
@@ -207,8 +237,56 @@ def read(text: str, choice: dict[int, Card], articles: list[tuple[str, str, str]
                 name = _article(ref)
             if name and name not in out.articles and len(out.articles) < 2:
                 out.articles.append(name)
-    answer = _BLANK.sub(" ", got.get("定稿", "")).strip(" （）()")
-    if done and answer and not re.match(r"無(?:\W|$)", answer) and answer[-1] in "。！？!?":     # else cut off by the clock
-        cards, rules = material(choice, articles)
-        out.text = _held(answer, figures(cards + "\n" + rules + "\n" + question))
     return out
+
+
+def lead(text: str, choice: dict[int, Card], articles: list[tuple[str, str, str]], question: str) -> str:
+    """The sentence a finished turn wrote, without figures from nowhere; "" when there is none or the clock cut it off."""
+    said = in_taiwan_script(_BLANK.sub(" ", fields(text).get("直接回答", "")).strip(" （）()"))
+    if not said or re.match(r"無(?:\W|$)", said) or said[-1] not in "。！？!?":
+        return ""
+    cards, rules = material(choice, articles)
+    return _held(said, figures(cards + "\n" + rules + "\n" + question))
+
+
+def reader(said: str, answer: Written, articles: list[tuple[str, str, str]], question: str) -> str:
+    """The prompt of one strict reader."""
+    full = {(law, no): text for law, no, text in articles}
+    basis = [f"{law}{no}：{_BLANK.sub(' ', full.get((law, no), ''))[:1200]}（白話：{sentence(law, no)}）" for law, no in answer.articles]
+    basis += [f"說明（{card.situation}）：{card.text}" for card in answer.cards]
+    near = [f"{law}{no}：{sentence(law, no)}" for law, no, _ in articles[:10] if (law, no) not in answer.articles]
+    return READER.format(question=question, said=said, basis="\n".join(basis) or "（沒有選）", near="\n".join(near))
+
+
+def verdict(replies: list[str]) -> tuple[float, list[str]]:
+    """How sure the readers are (one that did not finish counts as 0), and the faults they name."""
+    sure, faults = [], []
+    for reply in replies:
+        number = re.search(r"把握\W*[:：]\W*(\d+)", reply)
+        sure.append(min(int(number[1]), 100) if number else 0)
+        fault = re.search(r"毛病\W*[:：]\s*(.+)", reply)
+        if fault and not re.match(r"無(?:\W|$)", fault[1].strip()):
+            faults.append(fault[1].strip()[:200])
+    return sum(sure) / len(sure) if sure else 0.0, list(dict.fromkeys(faults))
+
+
+def talk(chat, chats, question: str, choice: dict[int, Card], articles: list[tuple[str, str, str]],
+         left=lambda: float("inf")) -> Iterator[tuple[str, str]]:
+    """(the first turn so far, the sentence that may be shown or ""). `chat(messages)` streams a reply,
+    `chats([messages, ...])` returns several at once, `left()` is the seconds that remain."""
+    messages, raw = [{"role": "user", "content": prompt(question, choice, articles)}], ""
+    for raw in chat(messages):
+        yield raw, ""
+    picked, said = read(raw, choice, articles), lead(raw, choice, articles, question)
+    for last in (False, True):
+        if not said or left() < SECONDS_READING:
+            return
+        sure, faults = verdict(chats([[{"role": "user", "content": reader(said, picked, articles, question)}]] * READERS))
+        if sure >= SURE:
+            yield raw, said
+            return
+        if last or not faults or left() < SECONDS_AGAIN:
+            return
+        messages += [{"role": "assistant", "content": raw},
+                     {"role": "user", "content": AGAIN.format(faults="\n".join("- " + f for f in faults))}]
+        said = lead(([""] + list(chat(messages)))[-1], choice, articles, question)
