@@ -293,15 +293,15 @@ SENTENCE = "要看牆是不是你弄壞的:如果只是正常使用变舊,押金
 
 
 class Author:
-    """The model behind `written.talk`: its first turn, what the readers say about each sentence, its rewrite."""
-    def __init__(self, first, *readings, again="直接回答:" + SENTENCE, fail: Exception | None = None):
-        self.first, self.readings, self.again, self.fail, self.asked = first, list(readings), again, fail, []
+    """The model behind `written.talk`: its first turn, what the readers say about the sentence."""
+    def __init__(self, first, *readings, fail: Exception | None = None):
+        self.first, self.readings, self.fail, self.asked = first, list(readings), fail, []
 
     def chat(self, messages):
         self.asked.append(messages[-1]["content"])
-        if len(messages) == 1 and self.first:
+        if self.first:
             yield self.first[:60]
-        yield self.first if len(messages) == 1 else self.again
+        yield self.first
         if self.fail:
             raise self.fail
 
@@ -316,7 +316,7 @@ class Author:
 
 def test_the_sentence_the_readers_let_through_stands_on_top(monkeypatch):
     shown_first(monkeypatch, WALL, KEEP)
-    author = Author(WROTE, ((60, 90, 70), "要看牆壁怎麼壞的"), ((75, 80, 90), "無"))
+    author = Author(WROTE.replace("草稿說可以全部拿回。", SENTENCE), ((60, 80, 90), "無"))
     monkeypatch.setattr(app, "_SPACE_LLM", author)
     pages, last = drive(QUESTION)
     page = last[2]
@@ -325,17 +325,16 @@ def test_the_sentence_the_readers_let_through_stands_on_top(monkeypatch):
     assert "民法第432條" in page and "拍下牆壁" in page and "押金要還你" in last[1].last_answer
     pages = [p for p in pages if isinstance(p, str)]
     assert any("核對過才會放上來" in p and WALL.text in p for p in pages) and "核對過才會放上來" not in page
-    assert not any("草稿" in p for p in pages)
-    # one question, three readers, one rewrite with their fault, three readers
-    assert len(author.asked) == 8 and all(QUESTION in author.asked[i] for i in (0, 1, 5))
-    assert "草稿說可以全部拿回" in author.asked[1] and "- 要看牆壁怎麼壞的" in author.asked[4] and "押金要還你" in author.asked[5]
+    # one question, three readers; nothing of the sentence before they are done
+    assert not any("押金要還你" in p for p in pages if "核對過才會放上來" in p)
+    assert len(author.asked) == 4 and all(QUESTION in a for a in author.asked) and "押金要還你" in author.asked[1]
 
 
 def test_a_sentence_the_readers_doubt_is_not_shown(monkeypatch):
     shown_first(monkeypatch, WALL, KEEP)
     doubt = ((60, 90, 70), "太滿")
-    for author in (Author(WROTE, doubt, doubt), Author(WROTE, ((100, 100, None), "無")), Author(WROTE, fail=RuntimeError("aborted")),
-                   Author(WROTE, doubt, again="直接回答:無"), Author(WROTE, doubt, again="直接回答:要看牆是")):
+    for author in (Author(WROTE, doubt), Author(WROTE, ((100, 100, None), "無")), Author(WROTE, fail=RuntimeError("aborted")),
+                   Author(WROTE.replace("草稿說可以全部拿回。", "無")), Author(WROTE.replace("全部拿回。", "全部"))):
         monkeypatch.setattr(app, "_SPACE_LLM", author)
         _, last = drive(QUESTION)
         assert WALL.text in last[2] and "民法第432條" in last[2] and app._PICKED_NOTE in last[2]

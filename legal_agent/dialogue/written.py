@@ -5,8 +5,8 @@ got no answer because no prewritten card covers it. The 35B gets the same cards 
 the full text of the nearest articles, settles who he is and what he wants to know,
 picks cards and the deciding article, and writes one sentence that answers him. Three
 strict readers, each in a fresh context with the full articles, look for a fault in it;
-unless they are sure enough it is rewritten once with what they found, read again, and
-otherwise not shown. Everything else he reads (deadlines, sums, exceptions, steps) is
+unless they are sure enough it is not shown. (One rewrite with what they found brought
+one more wrong way round on the unseen questions, so there is none.) Everything else he reads (deadlines, sums, exceptions, steps) is
 the checked text of what was picked: of 146 answers with three written sentences 47
 held a legal mistake, and one sentence nobody read still 27 (evals/RESULTS.md §18).
 
@@ -26,8 +26,7 @@ ARTICLES = 16           # with their text, in the prompt
 TEXT = 360              # characters of each
 _BLANK = re.compile(r"\s+")
 LONGEST = 160           # one that runs on is cut at a sentence
-SECONDS_READING = 7     # what three readers take at once, and a rewrite with three more
-SECONDS_AGAIN = 13
+SECONDS_READING = 7     # what three readers take at once
 
 PROMPT = """你替沒有法律背景的臺灣人找答案。下面有兩種材料：核對過的「卡片」（情況 → 答案）和「條文」，最後是他的問題。先想清楚他是誰、對方是誰、他真正想知道什麼，再照最後的格式寫。想的時候簡短：認出決定結果的那一條、確認方向沒有弄反，就動筆，不要反覆改稿。
 
@@ -86,12 +85,6 @@ READER = """你是替民眾審稿的臺灣律師。網站想把下面這「一�
 """
 READERS = 3
 SURE = 75               # mean of what the readers say; set on the 146 questions of evals/RESULTS.md §18
-
-AGAIN = """審稿的律師說你的「直接回答」還不能放：
-{faults}
-照這些意見再想一次，他們說得對的就改，重寫「直接回答」。要靠他沒說的事才能確定的，寫「要看……：如果……，就……；如果不是，就……」。60 字以內，不寫期限、金額、條號，還是要回答他最想知道的事。真的沒把握就寫 無。只寫一行：
-直接回答：
-"""
 
 
 @dataclass
@@ -258,35 +251,22 @@ def reader(said: str, answer: Written, articles: list[tuple[str, str, str]], que
     return READER.format(question=question, said=said, basis="\n".join(basis) or "（沒有選）", near="\n".join(near))
 
 
-def verdict(replies: list[str]) -> tuple[float, list[str]]:
-    """How sure the readers are (one that did not finish counts as 0), and the faults they name."""
-    sure, faults = [], []
-    for reply in replies:
-        number = re.search(r"把握\W*[:：]\W*(\d+)", reply)
-        sure.append(min(int(number[1]), 100) if number else 0)
-        fault = re.search(r"毛病\W*[:：]\s*(.+)", reply)
-        if fault and not re.match(r"無(?:\W|$)", fault[1].strip()):
-            faults.append(fault[1].strip()[:200])
-    return sum(sure) / len(sure) if sure else 0.0, list(dict.fromkeys(faults))
+def certainty(replies: list[str]) -> float:
+    """How sure the readers are; one that did not finish counts as 0."""
+    sure = [re.search(r"把握\W*[:：]\W*(\d+)", reply) for reply in replies]
+    return sum(min(int(number[1]), 100) if number else 0 for number in sure) / len(sure) if sure else 0.0
 
 
 def talk(chat, chats, question: str, choice: dict[int, Card], articles: list[tuple[str, str, str]],
          left=lambda: float("inf")) -> Iterator[tuple[str, str]]:
     """(the first turn so far, the sentence that may be shown or ""). `chat(messages)` streams a reply,
     `chats([messages, ...])` returns several at once, `left()` is the seconds that remain."""
-    messages, raw = [{"role": "user", "content": prompt(question, choice, articles)}], ""
-    for raw in chat(messages):
+    raw = ""
+    for raw in chat([{"role": "user", "content": prompt(question, choice, articles)}]):
         yield raw, ""
-    picked, said = read(raw, choice, articles), lead(raw, choice, articles, question)
-    for last in (False, True):
-        if not said or left() < SECONDS_READING:
-            return
-        sure, faults = verdict(chats([[{"role": "user", "content": reader(said, picked, articles, question)}]] * READERS))
-        if sure >= SURE:
-            yield raw, said
-            return
-        if last or not faults or left() < SECONDS_AGAIN:
-            return
-        messages += [{"role": "assistant", "content": raw},
-                     {"role": "user", "content": AGAIN.format(faults="\n".join("- " + f for f in faults))}]
-        said = lead(["", *chat(messages)][-1], choice, articles, question)
+    said = lead(raw, choice, articles, question)
+    if not said or left() < SECONDS_READING:
+        return
+    strict = reader(said, read(raw, choice, articles), articles, question)
+    if certainty(chats([[{"role": "user", "content": strict}]] * READERS)) >= SURE:
+        yield raw, said
