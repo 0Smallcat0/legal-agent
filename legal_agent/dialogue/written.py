@@ -26,7 +26,7 @@ ARTICLES = 16           # with their text, in the prompt
 TEXT = 360              # characters of each
 _BLANK = re.compile(r"\s+")
 LONGEST = 160           # one that runs on is cut at a sentence
-SECONDS_READING = 7     # what three readers take at once
+SECONDS_READING = 10    # what three readers take at once
 
 PROMPT = """你替沒有法律背景的臺灣人找答案。下面有兩種材料：核對過的「卡片」（情況 → 答案）和「條文」，最後是他的問題。先想清楚他是誰、對方是誰、他真正想知道什麼，再照最後的格式寫。想的時候簡短：認出決定結果的那一條、確認方向沒有弄反，就動筆，不要反覆改稿。
 

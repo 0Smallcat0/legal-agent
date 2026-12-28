@@ -19,6 +19,7 @@ import signal
 import socket
 import subprocess
 import tarfile
+import threading
 import time
 import urllib.request
 from collections.abc import Iterator
@@ -36,12 +37,13 @@ BUILD = "b13723"
 REPO = "unsloth/Qwen4-35B-A3B-GGUF"
 FILES = tuple(f"UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-0000{i}-of-00002.gguf" for i in (1, 2))
 MODEL_ID = "Qwen4-35B-A3B (Q4_K_XL)"
-# ZeroGPU admits a call against 1.5 times this, 45 s, so three a day without an
-# account; only the seconds used are charged.
-GPU_SECONDS = 30
+# ZeroGPU admits a call against 1.5 times this, 60 s, and charges the seconds used,
+# about 27, so three a day without an account. The longest of 274 answers needs 32.
+GPU_SECONDS = 40
 STOP_AFTER = GPU_SECONDS - 1.5      # what is written by then counts
 MAX_TOKENS = 1500                   # thinking and answer together, of one turn
 THINK_TOKENS = 1000                 # then it has to answer
+READ_AGAIN = 120                    # seconds between two readings that keep the weights in memory
 THINK_END = "\n\nEnough. Now the lines asked for."
 
 _paths: dict[str, str] = {}
@@ -62,13 +64,41 @@ def prepare(folder: str = "/tmp/llama") -> None:
         with urllib.request.urlopen(url, timeout=120) as r, tarfile.open(fileobj=r, mode="r|gz") as tar:
             tar.extractall(folder, filter="data")
     files = [hf_hub_download(REPO, name) for name in FILES]
+    print(f"qwen4: weights read in {_read(files):.0f}s", flush=True)
+    threading.Thread(target=_keep, args=(files,), daemon=True).start()
+    program = glob.glob(folder + "/**/llama-server", recursive=True)[0]
+    libraries = {os.path.dirname(p) for p in glob.glob(folder + "/**/*.so*", recursive=True)}
+    _paths.update(program=program, libraries=":".join(sorted(libraries)), model=files[0])
+
+
+def _read(files: list[str]) -> float:
+    start = time.monotonic()
     for path in files:
         with open(path, "rb", buffering=0) as f:
             while f.read(1 << 26):
                 pass
-    program = glob.glob(folder + "/**/llama-server", recursive=True)[0]
-    libraries = {os.path.dirname(p) for p in glob.glob(folder + "/**/*.so*", recursive=True)}
-    _paths.update(program=program, libraries=":".join(sorted(libraries)), model=files[0])
+    return time.monotonic() - start
+
+
+def _keep(files: list[str]) -> None:
+    """Hold the weights in the host's memory. After five idle hours they had fallen out of it, and the
+    first two visitors waited in vain (2026-12-28). Locked when the host allows it, else read again and again."""
+    libc = ctypes.CDLL("libc.so.6", use_errno=True)
+    libc.mmap.restype = ctypes.c_void_p
+    libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
+    libc.mlock.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    locked = 0
+    for path in files:
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            place = libc.mmap(None, size, 1, 1, f.fileno(), 0)      # PROT_READ, MAP_SHARED
+        locked += place not in (None, ctypes.c_void_p(-1).value) and libc.mlock(place, size) == 0
+    print(f"qwen4: {locked} of {len(files)} files locked in memory", flush=True)
+    while locked < len(files):
+        time.sleep(READ_AGAIN)
+        seconds = _read(files)
+        if seconds > 15:
+            print(f"qwen4: weights had left the memory, read again in {seconds:.0f}s", flush=True)
 
 
 def _die_with_parent() -> None:     # an orphan would hold the card's memory
