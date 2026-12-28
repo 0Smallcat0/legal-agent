@@ -942,6 +942,7 @@ _FAILED = "AI 這次沒有挑出來"
 def _no_gpu_line(exc: Exception) -> str:
     reason = str(getattr(exc, "message", None) or exc)
     if "quota" in reason.lower():
+        print(f"no GPU time: {re.sub('<[^>]+>', ' ', reason)[:200]}", flush=True)
         return ('<div class="note">你今天的 AI 次數用完了,這次沒有 AI 替你挑答案。這是 Hugging Face 給每位訪客的每日額度:沒登入約 2 分鐘,'
                 '登入免費帳號約 5 分鐘。寫好的答案和條文不受影響,可以一直問。</div>')
     print(f"stream failed: {exc!r}", flush=True)
