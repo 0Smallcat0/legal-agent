@@ -197,6 +197,10 @@ def _simplified() -> dict:
     return str.maketrans(simplified, traditional)
 
 
+def in_taiwan_script(text: str) -> str:
+    return text.translate(_simplified())
+
+
 # English that Taiwanese readers use as it is; any other word is a slip of the model.
 _ENGLISH_OK = {"line", "email", "e-mail", "app", "atm", "pdf", "facebook", "ptt", "dcard", "google", "id", "ig"}
 

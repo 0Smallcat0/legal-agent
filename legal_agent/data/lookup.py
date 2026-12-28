@@ -1,6 +1,6 @@
 """Statutes beyond the ranked corpus: opened by name, found by the question bank.
 
-`corpus/lookup_laws_v1.json` (85) and `lookup_laws_v2.json` (207) hold more laws
+`corpus/lookup_laws_v1.json` (85) and `lookup_laws_v2.json` (228) hold more laws
 and regulations from the same official download as the corpus (data/moj_xml.py).
 They are kept out of the ranked corpus on purpose: retriever.py, its published
 recall and the honesty tier stay exactly what they were. An article enters an

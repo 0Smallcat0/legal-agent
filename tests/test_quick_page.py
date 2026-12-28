@@ -9,7 +9,7 @@ import re
 import pytest
 
 import app
-from legal_agent.dialogue import cards, outside
+from legal_agent.dialogue import cards, outside, written
 from legal_agent.dialogue.flow import SessionState
 from legal_agent.retrieval import prepared as prepared_mod
 
@@ -285,3 +285,81 @@ def test_the_limit_stands_under_the_answer(monkeypatch):
     monkeypatch.setattr(app, "_SPACE_LLM", Writer(PICKED))
     _, last = drive(QUESTION)
     assert "大約每六題有一題沒答到問的事" in last[2]
+
+
+# ── the model that may write (dialogue/written.py) ──
+WROTE = "他是:房客,對方是房東\n他最想知道:我可以拿回押金嗎\n卡片:[1][2]\n條文:[R1][民法第432條]\n直接回答:草稿說可以全部拿回。\n"
+SENTENCE = "要看牆是不是你弄壞的:如果只是正常使用变舊,押金要還你。你可以要他賠 77 萬元。"
+
+
+class Author:
+    """The model behind `written.talk`: its first turn, what the readers say about the sentence."""
+    def __init__(self, first, *readings, fail: Exception | None = None):
+        self.first, self.readings, self.fail, self.asked = first, list(readings), fail, []
+
+    def chat(self, messages):
+        self.asked.append(messages[-1]["content"])
+        if self.first:
+            yield self.first[:60]
+        yield self.first
+        if self.fail:
+            raise self.fail
+
+    def chats(self, many):
+        self.asked += [m[0]["content"] for m in many]
+        sure, fault = self.readings.pop(0)
+        return [f"毛病:{fault}\n判定:放\n把握:{n}" if n is not None else "毛病:" for n in sure]
+
+    def answer(self, question, choice, articles):
+        return written.talk(self.chat, self.chats, question, choice, articles)
+
+
+def test_the_sentence_the_readers_let_through_stands_on_top(monkeypatch):
+    shown_first(monkeypatch, WALL, KEEP)
+    author = Author(WROTE.replace("草稿說可以全部拿回。", SENTENCE), ((60, 80, 90), "無"))
+    monkeypatch.setattr(app, "_SPACE_LLM", author)
+    pages, last = drive(QUESTION)
+    page = last[2]
+    assert "使用變舊,押金要還你" in page and "77 萬" not in page and app._WRITTEN_NOTE in page
+    assert page.index("押金要還你") < page.index(WALL.text) < page.index("最相關的 10 條法律")
+    assert "民法第432條" in page and "拍下牆壁" in page and "押金要還你" in last[1].last_answer
+    pages = [p for p in pages if isinstance(p, str)]
+    assert any("核對過才會放上來" in p and WALL.text in p for p in pages) and "核對過才會放上來" not in page
+    # one question, three readers; nothing of the sentence before they are done
+    assert not any("押金要還你" in p for p in pages if "核對過才會放上來" in p)
+    assert len(author.asked) == 4 and all(QUESTION in a for a in author.asked) and "押金要還你" in author.asked[1]
+
+
+def test_a_sentence_the_readers_doubt_is_not_shown(monkeypatch):
+    shown_first(monkeypatch, WALL, KEEP)
+    doubt = ((60, 90, 70), "太滿")
+    for author in (Author(WROTE, doubt), Author(WROTE, ((100, 100, None), "無")), Author(WROTE, fail=RuntimeError("aborted")),
+                   Author(WROTE.replace("草稿說可以全部拿回。", "無")), Author(WROTE.replace("全部拿回。", "全部"))):
+        monkeypatch.setattr(app, "_SPACE_LLM", author)
+        _, last = drive(QUESTION)
+        assert WALL.text in last[2] and "民法第432條" in last[2] and app._PICKED_NOTE in last[2]
+        assert "草稿" not in last[2] and app._FAILED not in last[2] and not author.readings
+
+
+def test_no_time_left_means_no_sentence():
+    author = Author(WROTE, ((100, 100, 100), "無"))
+    said = list(written.talk(author.chat, author.chats, QUESTION, {}, [], left=lambda: 1.0))
+    assert said[-1] == (WROTE, "") and len(author.asked) == 1
+
+
+def test_a_used_up_quota_leaves_the_near_ones_and_the_articles(monkeypatch):
+    monkeypatch.setattr(app, "_SPACE_LLM", Author("", fail=RuntimeError("You have exceeded your GPU quota")))
+    _, last = drive(QUESTION)
+    assert "Hugging Face" in last[2] and "最相關的 10 條法律" in last[2] and app._WRITTEN_NOTE not in last[2]
+
+
+def test_an_unsure_model_leaves_no_answer(monkeypatch):
+    monkeypatch.setattr(app, "_SPACE_LLM", Author("他是:房客\n卡片:無\n條文:無\n直接回答:無\n"))
+    _, last = drive(QUESTION)
+    assert app._NOTHING in last[2] and app._WRITTEN_NOTE not in last[2]
+
+
+def test_who_was_cheated_reads_165_above_the_written_answer(monkeypatch):
+    monkeypatch.setattr(app, "_SPACE_LLM", Author("卡片:無\n條文:無\n直接回答:可以要他還錢。\n", ((90, 90, 90), "無")))
+    _, last = drive("我被網路賣家騙了,匯款之後他就封鎖我,錢拿得回來嗎?")
+    assert last[2].index("165") < last[2].index("可以要他還錢")

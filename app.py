@@ -42,7 +42,7 @@ from legal_agent.data.bootstrap import ensure_corpus
 from legal_agent.data.database import connect
 from legal_agent.data.lookup import lookup_laws, timing_note
 from legal_agent.data.statute_text import mark_provisos
-from legal_agent.dialogue import cards, outside, quick
+from legal_agent.dialogue import cards, outside, quick, written
 from legal_agent.dialogue.codex_llm import codex_llm, codex_path
 from legal_agent.dialogue.flow import (
     SessionState,
@@ -905,6 +905,35 @@ def _picked_html(answer, status: str = "", picked: bool = True) -> str:
     return out
 
 
+def _written_html(answer, first=None, status: str = "") -> str:
+    """The answer the 35B wrote, the checked sentences it rests on, then the checked cards nearest to the case.
+    `first`: a card that goes above everything (someone who was cheated reads 165 first)."""
+    def shown(card) -> str:
+        names = "、".join(law + no for law, no in card.articles)
+        return (f'<b>{escape(card.situation)}</b><div class="b">{escape(card.text)}'
+                f' <span class="why-ref">({escape(names)})</span></div>')
+
+    out = _card("先做這件事", shown(first), "primary") if first else ""
+    waiting = f'<div class="loading"><span class="spin"></span>{escape(status)}</div>' if status else ""
+    basis = "".join(f'<div class="law"><span class="ref">{escape(law + no)}</span><div>{escape(written.sentence(law, no))}</div></div>'
+                    for law, no in answer.articles)
+    said = f'<div class="b"><b>{escape(answer.text)}</b></div>' if answer.text else ""
+    if said or basis or waiting:
+        out += _card("你的情況" if said else "決定這件事的規定", said + basis + waiting
+                     + (f'<div class="why-ref">{_WRITTEN_NOTE if said else _PICKED_NOTE}</div>' if not status else ""), "primary")
+    if answer.cards:
+        out += _card("情況和你相近的說明", "".join(shown(c) for c in answer.cards)
+                     + '<div class="why-ref">粗體字寫的情況和你不一樣時,答案就可能不同。</div>')
+    steps = list(dict.fromkeys([*(first.steps[:2] if first else ()), *answer.steps]))[:4]
+    if steps and not status:
+        out += _card("現在怎麼做", "<ol>" + "".join(f"<li>{escape(x)}</li>" for x in steps) + "</ol>")
+    return out
+
+
+_PICKED_NOTE = "AI 只負責挑出和你有關的條文和情況;每一段文字都是事先寫好、拿官方條文核對過的。"
+_WRITTEN_NOTE = ("粗體那一句是 AI 看著條文寫的,三次審稿都覺得有把握才放上來,還是可能有錯;"
+                 "其他文字是事先寫好、拿官方條文核對過的。"
+                 "拿 78 題沒看過的問題測試,大約每六、七題有一題的說明有地方說反了或說得太滿。照著做之前,先點開條文看,或去問免費的法律扶助。")
 _NOTHING = ('<div class="note">沒有找到直接講你這種情況的說明,所以不替你下結論。下面是最接近的法律;'
             '把發生了什麼事、你想要什麼多寫一兩句,會找得比較準。</div>')
 _FAILED = "AI 這次沒有挑出來"
@@ -913,7 +942,8 @@ _FAILED = "AI 這次沒有挑出來"
 def _no_gpu_line(exc: Exception) -> str:
     reason = str(getattr(exc, "message", None) or exc)
     if "quota" in reason.lower():
-        return ('<div class="note">你今天的 AI 次數用完了,這次沒有 AI 替你挑答案。這是 Hugging Face 給每位訪客的每日額度:沒登入約 2 分鐘,'
+        print(f"no GPU time: {re.sub('<[^>]+>', ' ', reason)[:200]}", flush=True)
+        return ('<div class="note">今天的 AI 次數用完了,這次沒有 AI 替你挑答案。這是 Hugging Face 給的每日額度:沒登入約 2 分鐘,同一個網路的人一起算;'
                 '登入免費帳號約 5 分鐘。寫好的答案和條文不受影響,可以一直問。</div>')
     print(f"stream failed: {exc!r}", flush=True)
     return f'<div class="note">{_FAILED},再按一次「送出」可以重試。</div>'
@@ -992,7 +1022,8 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
                if any(s.statute_id in ("所得稅法", "遺產及贈與稅法") for s in found.statutes[:3]) else "")
         articles = _articles_html(found)
         tail = _TAIL + articles + tax + _backing_html(question, found.statutes, conn) + _NOT_ADVICE
-        writers = [w for w in (outside.stream if outside.ready() else None, getattr(_SPACE_LLM, "pick", None)) if w]
+        writers = [w for w in (outside.stream if outside.ready() else None, getattr(_SPACE_LLM, "pick", None),
+                               getattr(_SPACE_LLM, "answer", None)) if w]
         choice = cards.pool(found, message if more else "")
         if not writers or not choice:
             answer = cards.with_165(cards.nearest(found), question)
@@ -1002,6 +1033,9 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
             return
         near = "、".join(f"「{card.situation}」" for card in list(choice.values())[:3] if card.situation)
         yield history, state, far + _picked_html(cards.Answer(), f"正在比對最接近的情況:{near}…") + tail, "", offers, ""
+        if hasattr(_SPACE_LLM, "answer"):
+            yield from _written_steps(question, found, choice, history, state, far, tail, conn)
+            return
         answer, line = cards.Answer(), ""
         for i, writer in enumerate(writers):
             text, shown = "", 0
@@ -1030,6 +1064,34 @@ def quick_step(message: str, history: list[dict], state: SessionState, chosen: s
         yield history, state, far + line + _picked_html(answer, picked=picked) + tail, "", None, None
     finally:
         conn.close()
+
+
+def _written_steps(question, found, choice, history, state, far, tail, conn):
+    """The rest of `quick_step` when the Space runs the model that may write (dialogue/written.py)."""
+    first = cards.with_165(cards.Answer(), question).cards
+    first = first[0] if first else None
+    articles = quick.with_text(question, found.vec, conn, written.ARTICLES)
+    text, said, shown, line = "", "", None, ""
+    try:
+        for text, said in _SPACE_LLM.answer(question, choice, articles):  # noqa: B007 - used below
+            part = written.read(text, choice, articles, done=False)
+            if (len(part.articles), len(part.cards)) != shown and (part.articles or part.cards):
+                shown = (len(part.articles), len(part.cards))
+                yield history, state, far + _written_html(part, first, "正在寫一句直接的回答,核對過才會放上來…") + tail, "", None, None
+    except Exception as exc:    # quota, queue, GPU: what is there counts, or the nearest cards do
+        if not written.read(text, choice, articles).cards:
+            line = _no_gpu_line(exc)
+    answer = written.read(text, choice, articles)
+    answer.text = said
+    if answer.text or answer.cards or answer.articles:
+        state.last_answer = answer.plain()
+        page = _written_html(answer, first)
+    else:
+        near = cards.with_165(cards.nearest(found) if line else cards.Answer(), question)
+        state.last_answer = near.text()
+        line += "" if near.cards or near.maybe else _NOTHING
+        page = _picked_html(near, picked=False)
+    yield history, state, far + line + page + tail, "", None, None
 
 
 def _with_offers(steps):
@@ -1207,13 +1269,21 @@ ensure_db()
 # sentence-transformers pulls in.
 _SPACE_LLM = None
 if config.LLM_PROVIDER == "hf":
-    from legal_agent.dialogue.hf_llm import hf_llm
+    from legal_agent.dialogue import llama_space
 
-    try:
-        _SPACE_LLM = hf_llm()
-    except Exception as exc:
-        print(f"{config.HF_MODEL} not loaded ({exc!r}), using {config.HF_FALLBACK}", flush=True)
-        _SPACE_LLM = hf_llm(config.HF_FALLBACK)
+    if llama_space.ready():
+        try:
+            _SPACE_LLM = llama_space.Model()
+        except Exception as exc:    # then the 9B picks, as before
+            print(f"{llama_space.MODEL_ID} not ready ({exc!r}), using {config.HF_MODEL}", flush=True)
+    if _SPACE_LLM is None:
+        from legal_agent.dialogue.hf_llm import hf_llm
+
+        try:
+            _SPACE_LLM = hf_llm()
+        except Exception as exc:
+            print(f"{config.HF_MODEL} not loaded ({exc!r}), using {config.HF_FALLBACK}", flush=True)
+            _SPACE_LLM = hf_llm(config.HF_FALLBACK)
     print(f"language model ready: {_SPACE_LLM.model_id}", flush=True)
 
 
