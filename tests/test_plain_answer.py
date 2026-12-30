@@ -172,15 +172,18 @@ def test_a_new_article_opens_and_is_verified_from_its_first_day(conn):
 
 def test_a_rule_from_the_look_up_set_changes_on_its_day_too(conn, monkeypatch):
     """The three labour rules of 2026-12-23: 60 days for the father's leave, not 15."""
-    class Day(date):
-        @classmethod
-        def today(cls):
-            return cls(2027, 1, 1)
+    def on(day):
+        class Day(date):
+            @classmethod
+            def today(cls):
+                return day
 
-    assert "六十日期間" in amendments()["性別平等工作法施行細則", "第7條"]["content"]
-    assert "六十日期間" not in as_in_force(open_article("性別平等工作法施行細則", "7", conn), date(2026, 12, 31)).content \
-        or date.today() >= date(2027, 1, 1)
-    monkeypatch.setattr(lookup, "date", Day)
+        monkeypatch.setattr(lookup, "date", Day)
+
+    on(date(2026, 12, 31))
+    assert "十五日期間" in open_article("性別平等工作法施行細則", "7", conn).content
+    assert open_article("育嬰留職停薪實施辦法", "10", conn) is None
+    on(date(2027, 1, 1))
     assert "六十日期間" in open_article("性別平等工作法施行細則", "7", conn).content
     new = open_article("育兒留職停薪及育兒假實施辦法", "10", conn)
     assert "合併以三十日為限" in new.content and new.hierarchy_level == "命令"
