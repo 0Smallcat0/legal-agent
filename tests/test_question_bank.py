@@ -6,12 +6,13 @@ Run:  python -m pytest tests/test_question_bank.py -q
 """
 from __future__ import annotations
 
+from datetime import date
 from functools import lru_cache
 
 import numpy as np
 import pytest
 
-from legal_agent.data.lookup import open_article
+from legal_agent.data.lookup import amendments, open_article
 from legal_agent.retrieval import bank as bank_mod
 from legal_agent.retrieval import prepared as prepared_mod
 
@@ -41,6 +42,20 @@ def test_the_shipped_tables_belong_together(bank):
     assert len(bank.explain) == len(bank.everyday) == n == len(set(bank.names))
     assert len(bank.vq) == len(bank.questions) == len(bank.owner)
     assert all(text.strip() for text in bank.explain)
+
+
+def test_a_plain_sentence_changes_with_the_amendment(bank):
+    """道交§35 went on naming the old fine above cards with the new one (2026-12-30)."""
+    at = {name: i for i, name in enumerate(bank.names)}
+    fine = at["道路交通管理處罰條例", "第35條"]
+    assert "15000元到90000元" in bank.plain(fine, date(2026, 10, 30))
+    assert "18000元到120000元" in bank.plain(fine, date(2026, 10, 31))
+    leave = at["性別平等工作法", "第15條"]
+    assert "8星期" in bank.plain(leave, date(2026, 12, 31)) and "14星期" in bank.plain(leave, date(2027, 1, 1))
+    for name, (start, _) in bank.updates.items():
+        assert name in at
+        if name in amendments():
+            assert start == amendments()[name]["in_force_from"]
 
 
 def test_an_everyday_question_finds_its_own_article(bank):

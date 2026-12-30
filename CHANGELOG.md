@@ -24,6 +24,8 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
 - **Dates of amended articles, read again at the official site on 2026-12-30.** 道交§35 shows 2026-12-31 once its
   paragraphs 6 and 15 are in force (the rest since 2026-10-31); §92-2 shows its own date; 性別平等工作法§16-1 and §23-1,
   new on 2027-01-01, open from that day; articles of 民法, 個人資料保護法 and 道交條例 whose start is not set yet say so.
+- **The one-line explanation of an amended article changes with it.** Ten were wrong now or soon (`bank_updates_v1.json`):
+  道交§35 still named the fine before 2026-10-31. Each new line shows from the day its text takes effect.
 - Without GPU time the page shows the three nearest situations and says that no AI chose them.
 - **The public page works from its first moment.** It is one file now (`web/index.html`)
   instead of Gradio's page of about 130 scripts, whose buttons did nothing until all of
