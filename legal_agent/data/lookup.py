@@ -21,6 +21,7 @@ from legal_agent.data.models import Statute
 
 LOOKUP_FILES = ("lookup_laws_v1.json", "lookup_laws_v2.json")
 AMENDMENTS_FILE = "amendments_v1.json"
+NOTES_FILE = "corpus_notes_v1.json"    # corpus laws with articles whose start is not set
 
 _ALIASES = {
     "刑法": "中華民國刑法", "勞基法": "勞動基準法", "消保法": "消費者保護法", "個資法": "個人資料保護法",
@@ -44,31 +45,59 @@ def lookup_laws() -> dict:
 @lru_cache(maxsize=1)
 def amendments() -> dict:
     """Articles amended after the corpus was built (official download of
-    2026-12-22), with the day each new text takes effect; None = not set yet."""
+    2026-12-22, dates read again 2026-12-30), with the day each new text takes
+    effect; None = not set yet. `all_in_force_from`: some paragraphs start later
+    than the rest, the text is whole from that day. `added`: a new article, which
+    the corpus does not hold."""
     path = config.CORPUS_DIR / AMENDMENTS_FILE
     rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     return {(r["statute_id"], r["article_no"]): r for r in rows}
 
 
+@lru_cache(maxsize=1)
+def corpus_notes() -> dict:
+    path = config.CORPUS_DIR / NOTES_FILE
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def in_force_since(row: dict, today: date | None = None) -> str | None:
+    """The date to show with the amended text: the last one that has come."""
+    day = (today or date.today()).isoformat()
+    whole = row.get("all_in_force_from")
+    if whole and whole <= day:
+        return whole
+    start = row["in_force_from"]
+    return start if start and start <= day else None
+
+
+def added_article(law: str, article: str, today: date | None = None) -> Statute | None:
+    """A new article the corpus does not hold, once it is in force."""
+    row = amendments().get((law, article))
+    if not row or not row.get("added"):
+        return None
+    since = in_force_since(row, today)
+    return Statute(law, article, row["content"], since, None, "法律", row["source_url"]) if since else None
+
+
 def as_in_force(statute: Statute, today: date | None = None) -> Statute:
     """The article with its amended text once that is in force; unchanged before."""
     row = amendments().get((statute.statute_id, statute.article_no))
-    if not row or not row["in_force_from"] or statute.effective_to is not None:
+    since = in_force_since(row, today) if row else None
+    if since is None or statute.effective_to is not None:
         return statute
-    if date.fromisoformat(row["in_force_from"]) > (today or date.today()):
-        return statute
-    return replace(statute, content=row["content"], effective_from=row["in_force_from"])
+    return replace(statute, content=row["content"], effective_from=since)
 
 
 def timing_note(statute: Statute, today: date | None = None) -> str:
     """What a reader must know about WHEN this text applies; '' when nothing."""
     row = amendments().get((statute.statute_id, statute.article_no))
     if row:
-        start = row["in_force_from"]
-        if start and date.fromisoformat(start) <= (today or date.today()):
+        if in_force_since(row, today):
             return f"施行日期:{row['note']}。"
+        if statute.content == row["content"]:    # the corpus was built with the new text
+            return f"上面是修正後的條文,還沒施行({row['note']})。"
         return f"上面是現在有效的條文。已經修正但還沒施行的新條文({row['note']}):{row['content']}"
-    note = lookup_laws().get(statute.statute_id, {}).get("note", "")
+    note = lookup_laws().get(statute.statute_id, {}).get("note", "") or corpus_notes().get(statute.statute_id, "")
     number = (statute.article_no or "").strip("第條")
     if not note or not re.fullmatch(r"\d+(?:-\d+)?", number):    # agency guidance has no article number
         return ""
@@ -107,6 +136,8 @@ def open_article(law: str, number: str, conn) -> Statute | None:
     ).fetchone()
     if row:
         return as_in_force(Statute(*row))
+    if new := added_article(law, article):
+        return new
     entry = lookup_laws().get(law)
     if not entry or article not in entry["articles"]:
         return None

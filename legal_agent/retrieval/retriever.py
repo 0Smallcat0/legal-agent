@@ -464,7 +464,7 @@ def _dense_fuse(
     amended = {
         (c.statute_id, c.article_no): c.effective_from for c in candidates
         if (row := amendments().get((c.statute_id, c.article_no)))
-        and row["in_force_from"] == c.effective_from
+        and c.effective_from in (row["in_force_from"], row.get("all_in_force_from"))
     }
     dense_keys = [(sid, art, amended.get((sid, art), since)) for sid, art, since in dense_keys]
 

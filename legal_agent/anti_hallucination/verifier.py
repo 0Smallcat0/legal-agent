@@ -39,7 +39,7 @@ from legal_agent.anti_hallucination.quote_check import (
     misquoted,
     quotations,
 )
-from legal_agent.data.lookup import amendments, as_in_force
+from legal_agent.data.lookup import added_article, amendments, as_in_force
 from legal_agent.data.models import Statute
 
 
@@ -754,6 +754,8 @@ def _slices(statute_id, article_no, retrieved_context, conn, as_of_date=None):
         found = [s for s in retrieved_context
                  if s.statute_id == statute_id and s.article_no == article_no]
     day = date.fromisoformat(as_of_date) if as_of_date else None
+    if not found and (new := added_article(statute_id, article_no, day)):
+        return [new]
     return [as_in_force(s, day) for s in found]
 
 
@@ -772,8 +774,9 @@ def _other_version(source: Statute, conn) -> tuple[str, str] | None:
                 if s.effective_to is None and s.content != row["content"]]
     if not replaced:
         return None
+    rest = f"(部分項次自 {row['all_in_force_from']} 起)" if row.get("all_in_force_from") else ""
     return replaced[0].content, (
-        f"這一條已經修正,新條文自 {row['in_force_from']} 起施行;這段話和修正前的舊條文相符"
+        f"這一條已經修正,新條文自 {row['in_force_from']} 起施行{rest};這段話和修正前的舊條文相符"
     )
 
 

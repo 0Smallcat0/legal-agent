@@ -5,10 +5,11 @@ from datetime import date
 
 import pytest
 
-from legal_agent.anti_hallucination.verifier import _amounts
+from legal_agent.anti_hallucination.verifier import _amounts, verify_answer
 from legal_agent.data.bootstrap import ensure_corpus
 from legal_agent.data.database import connect
 from legal_agent.data.lookup import (
+    added_article,
     amendments,
     as_in_force,
     canonical_article,
@@ -123,15 +124,56 @@ def test_an_amended_article_changes_on_the_day_it_takes_effect(conn):
 
 
 def test_an_amendment_without_a_date_is_shown_as_not_yet_in_force(conn):
-    leave = open_article("性別平等工作法", "15", conn)
+    row = conn.execute("SELECT statute_id, article_no, content, effective_from, effective_to, hierarchy_level, "
+                       "source_url FROM statutes WHERE statute_id='性別平等工作法' AND article_no='第15條'").fetchone()
+    leave = as_in_force(Statute(*row), date(2026, 12, 31))
     assert "產假八星期" in leave.content
-    assert "還沒施行" in timing_note(leave) and "十四星期" in timing_note(leave)
+    note = timing_note(leave, date(2026, 12, 31))
+    assert "還沒施行" in note and "十四星期" in note
+    assert "十四星期" in as_in_force(leave, date(2027, 1, 1)).content
     assert timing_note(open_article("性別平等工作法", "14", conn)) == ""
 
 
 def test_every_amended_article_is_one_the_corpus_holds(conn):
-    for law, article in amendments():
+    for (law, article), row in amendments().items():
+        if row.get("added"):
+            continue
         assert conn.execute("SELECT 1 FROM statutes WHERE statute_id=? AND article_no=?", (law, article)).fetchone()
+
+
+def test_an_article_whose_paragraphs_start_on_two_days_shows_the_last_one_that_came(conn):
+    """道交§35: paragraphs 6 and 15 start on 2026-12-31, the rest on 2026-10-31."""
+    row = conn.execute("SELECT statute_id, article_no, content, effective_from, effective_to, hierarchy_level, "
+                       "source_url FROM statutes WHERE statute_id='道路交通管理處罰條例' AND article_no='第35條'").fetchone()
+    stored = Statute(*row)
+    since = {d: as_in_force(stored, date.fromisoformat(d)).effective_from
+             for d in ("2026-10-30", "2026-10-31", "2026-12-30", "2026-12-31")}
+    assert list(since.values()) == [stored.effective_from, "2026-10-31", "2026-10-31", "2026-12-31"]
+    assert "第15項自115年12月31日施行" in timing_note(stored, date(2026, 12, 31))
+
+
+def test_an_article_stored_with_its_new_text_is_not_called_in_force_before_its_day(conn):
+    row = conn.execute("SELECT statute_id, article_no, content, effective_from, effective_to, hierarchy_level, "
+                       "source_url FROM statutes WHERE statute_id='道路交通管理處罰條例' AND article_no='第92-2條'").fetchone()
+    stored = Statute(*row)
+    assert timing_note(stored, date(2026, 12, 30)).startswith("上面是修正後的條文,還沒施行")
+    assert timing_note(stored, date(2026, 12, 31)) == "施行日期:114年11月19日修正,自115年12月31日施行。"
+    assert as_in_force(stored, date(2026, 12, 31)).effective_from == "2026-12-31"
+
+
+def test_a_new_article_opens_and_is_verified_from_its_first_day(conn):
+    said = "依性別平等工作法第16-1條,育兒假之日數,於每一子女不得超過六十日。"
+    assert added_article("性別平等工作法", "第16-1條", date(2026, 12, 31)) is None
+    assert "育兒假" in added_article("性別平等工作法", "第16-1條", date(2027, 1, 1)).content
+    exists = [verify_answer(said, [], corpus_conn=conn, as_of_date=d)[0].exists for d in ("2026-12-31", "2027-01-01")]
+    assert exists == [False, True]
+
+
+def test_corpus_articles_whose_start_is_not_set_say_so(conn):
+    for law, article in (("個人資料保護法", "12"), ("個人資料保護法", "21-3"), ("道路交通管理處罰條例", "18-1"), ("民法", "166-1")):
+        assert "還沒定" in timing_note(open_article(law, article, conn)), (law, article)
+    for law, article in (("個人資料保護法", "11"), ("道路交通管理處罰條例", "6"), ("民法", "166")):
+        assert timing_note(open_article(law, article, conn)) == "", (law, article)
 
 
 @pytest.mark.parametrize("provider,want", [("codex", "True"), ("ollama", "False"), ("hf", "False")])

@@ -900,6 +900,7 @@ def test_the_fine_an_amendment_replaced_is_flagged_and_the_new_one_is_not(as_of,
     old = verify_answer(_OLD_FINE, [], as_of_date=as_of, conn=live_conn)[0]
     assert old.flagged is True
     assert "已經修正" in old.reason and "2026-10-31" in old.reason
+    assert "部分項次自 2026-12-31 起" in old.reason        # paragraphs 6 and 15
     assert "十二萬元" in old.verbatim_source        # the reader is shown the law of today
     assert verify_answer(_NEW_FINE, [], as_of_date=as_of, conn=live_conn)[0].flagged is False
 
