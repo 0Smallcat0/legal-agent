@@ -6,6 +6,7 @@ from datetime import date
 import pytest
 
 from legal_agent.anti_hallucination.verifier import _amounts, verify_answer
+from legal_agent.data import lookup
 from legal_agent.data.bootstrap import ensure_corpus
 from legal_agent.data.database import connect
 from legal_agent.data.lookup import (
@@ -138,7 +139,7 @@ def test_every_amended_article_is_one_the_corpus_holds(conn):
     for (law, article), row in amendments().items():
         if row.get("added"):
             continue
-        assert conn.execute("SELECT 1 FROM statutes WHERE statute_id=? AND article_no=?", (law, article)).fetchone()
+        assert open_article(law, article, conn), (law, article)
 
 
 def test_an_article_whose_paragraphs_start_on_two_days_shows_the_last_one_that_came(conn):
@@ -167,6 +168,25 @@ def test_a_new_article_opens_and_is_verified_from_its_first_day(conn):
     assert "育兒假" in added_article("性別平等工作法", "第16-1條", date(2027, 1, 1)).content
     exists = [verify_answer(said, [], corpus_conn=conn, as_of_date=d)[0].exists for d in ("2026-12-31", "2027-01-01")]
     assert exists == [False, True]
+
+
+def test_a_rule_from_the_look_up_set_changes_on_its_day_too(conn, monkeypatch):
+    """The three labour rules of 2026-12-23: 60 days for the father's leave, not 15."""
+    def on(day):
+        class Day(date):
+            @classmethod
+            def today(cls):
+                return day
+
+        monkeypatch.setattr(lookup, "date", Day)
+
+    on(date(2026, 12, 31))
+    assert "十五日期間" in open_article("性別平等工作法施行細則", "7", conn).content
+    assert open_article("育嬰留職停薪實施辦法", "10", conn) is None
+    on(date(2027, 1, 1))
+    assert "六十日期間" in open_article("性別平等工作法施行細則", "7", conn).content
+    new = open_article("育兒留職停薪及育兒假實施辦法", "10", conn)
+    assert "合併以三十日為限" in new.content and new.hierarchy_level == "命令"
 
 
 def test_corpus_articles_whose_start_is_not_set_say_so(conn):
