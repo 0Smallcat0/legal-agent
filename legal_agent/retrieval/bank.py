@@ -27,6 +27,7 @@ import re
 import threading
 from collections import Counter
 from dataclasses import dataclass
+from datetime import date
 from functools import lru_cache
 
 import numpy as np
@@ -89,6 +90,8 @@ class Bank:
         self.names = [(head["laws"][i], f"第{no}條") for i, no in head["articles"]]
         self.law = np.array([i for i, _ in head["articles"]], np.int32)
         self.explain = head["explain"]
+        # sentences an amendment made wrong: (first day of the new one, the new one)
+        self.updates = {(r["law"], r["article"]): (r["from"], r["explain"]) for r in _read("bank_updates_v1.json")}
         self.everyday = np.array([int(c) for c in head["everyday"]], np.int8)
         self.together = head["together"]
         rank = _read("bank_rank_v1.json")
@@ -101,6 +104,11 @@ class Bank:
                                   for q, w in zip(questions, head["words"], strict=True)])
         self.links = self._links(n)
         self._vectors(rank)
+
+    def plain(self, i: int, today: date | None = None) -> str:
+        """The plain sentence of article i as the law stands today."""
+        start, new = self.updates.get(self.names[i], ("", ""))
+        return new if new and start <= (today or date.today()).isoformat() else self.explain[i]
 
     def _links(self, n: int):
         pairs = Counter()
@@ -210,14 +218,14 @@ class Bank:
         for i, sc in zip(cand[o], score[o], strict=True):
             mine = near[self.owner[near] == i]
             q = self.questions[mine[0]] if len(mine) else ""
-            hits.append(Hit(*self.names[i], float(sc), q, self.explain[i]))
+            hits.append(Hit(*self.names[i], float(sc), q, self.plain(i)))
         return hits, float(sims.max())
 
     def _search_words(self, text: str, k: int) -> list[Hit]:
         from legal_agent.retrieval.retriever import _tokenize
 
         s = _score(self.by_question, _tokenize(text), len(self.names)) + .05 * self.everyday
-        return [Hit(*self.names[i], float(s[i]), "", self.explain[i]) for i in np.argsort(-s)[:k] if s[i] > .1]
+        return [Hit(*self.names[i], float(s[i]), "", self.plain(i)) for i in np.argsort(-s)[:k] if s[i] > .1]
 
 
 _LOCK = threading.Lock()

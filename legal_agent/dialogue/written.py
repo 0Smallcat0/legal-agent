@@ -114,7 +114,7 @@ def sentence(law: str, no: str) -> str:
     """The checked plain sentence of an article, "" when there is none."""
     bank = bank_mod.bank()
     at = _places().get((law, no))
-    return bank.explain[at] if at is not None else ""
+    return bank.plain(at) if at is not None else ""
 
 
 def _places() -> dict[tuple[str, str], int]:
