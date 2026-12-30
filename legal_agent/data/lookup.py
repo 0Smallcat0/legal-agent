@@ -27,6 +27,7 @@ _ALIASES = {
     "刑法": "中華民國刑法", "勞基法": "勞動基準法", "消保法": "消費者保護法", "個資法": "個人資料保護法",
     "道交條例": "道路交通管理處罰條例", "租賃住宅條例": "租賃住宅市場發展及管理條例",
     "兩岸人民關係條例": "臺灣地區與大陸地區人民關係條例", "性別工作平等法": "性別平等工作法",
+    "育兒留職停薪及育兒假實施辦法": "育嬰留職停薪實施辦法",    # the new name from 2027-01-01
     "移民法": "入出國及移民法", "消債條例": "消費者債務清理條例", "刑訴法": "刑事訴訟法", "民訴法": "民事訴訟法",
 }
 _ARTICLE = re.compile(r"(\d+)\s*(?:條)?\s*(?:之|-|－)?\s*(\d+)?")
@@ -76,7 +77,8 @@ def added_article(law: str, article: str, today: date | None = None) -> Statute 
     if not row or not row.get("added"):
         return None
     since = in_force_since(row, today)
-    return Statute(law, article, row["content"], since, None, "法律", row["source_url"]) if since else None
+    return Statute(law, article, row["content"], since, None,
+                   row.get("level", "法律"), row["source_url"]) if since else None
 
 
 def as_in_force(statute: Statute, today: date | None = None) -> Statute:
@@ -141,4 +143,5 @@ def open_article(law: str, number: str, conn) -> Statute | None:
     entry = lookup_laws().get(law)
     if not entry or article not in entry["articles"]:
         return None
-    return Statute(law, article, entry["articles"][article], entry["since"], None, entry["level"], entry["url"])
+    return as_in_force(
+        Statute(law, article, entry["articles"][article], entry["since"], None, entry["level"], entry["url"]))

@@ -26,6 +26,8 @@ told in [`evals/HISTORY.md`](evals/HISTORY.md).
   new on 2027-01-01, open from that day; articles of 民法, 個人資料保護法 and 道交條例 whose start is not set yet say so.
 - **The one-line explanation of an amended article changes with it.** Ten were wrong now or soon (`bank_updates_v1.json`):
   道交§35 still named the fine before 2026-10-31. Each new line shows from the day its text takes effect.
+- Three labour rules amended on 2026-12-23 (性別平等工作法施行細則, 就業保險法施行細則, 育嬰留職停薪實施辦法) show their
+  new text from 2027-01-01; the leave answers name the new 60 days for paternity leave.
 - Without GPU time the page shows the three nearest situations and says that no AI chose them.
 - **The public page works from its first moment.** It is one file now (`web/index.html`)
   instead of Gradio's page of about 130 scripts, whose buttons did nothing until all of
