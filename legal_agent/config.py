@@ -2,7 +2,15 @@
 tiny: the spec calls for a minimal personal-use build, not a config framework.
 """
 import os
+import time
 from pathlib import Path
+
+# A law starts at midnight in Taiwan; the Space's clock runs in UTC, so for eight
+# hours of 2027-01-01 the page called the new rules "not yet in force". The POSIX
+# form needs no zone files, which a slim container may lack. Windows has no tzset.
+if hasattr(time, "tzset"):
+    os.environ["TZ"] = "CST-8"
+    time.tzset()
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
 # Repo root. Valid only in a git checkout — an installed copy lives in

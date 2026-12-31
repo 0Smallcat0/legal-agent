@@ -245,3 +245,9 @@ def test_a_real_article_cited_without_asking_is_opened_not_deleted(conn):
 
 def test_an_amount_written_with_its_unit_is_read_whole():
     assert _amounts("最多新臺幣200萬元") == {2_000_000} and _amounts("NT$3千元") == {3_000}
+
+
+def test_a_law_starts_at_midnight_in_taiwan():
+    import time
+    if hasattr(time, "tzset"):
+        assert time.localtime(1798732800).tm_mday == 1      # 2026-12-31 16:00 UTC
